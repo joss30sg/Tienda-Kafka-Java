@@ -1,0 +1,127 @@
+server:
+  port: 8080
+  error:
+    # OWASP A05: nunca exponer trazas ni mensajes internos
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+    include-exception: false
+
+spring:
+  application:
+    name: product-service
+  codec:
+    # OWASP API4: limita el tamaño del cuerpo que se decodifica en memoria
+    max-in-memory-size: 64KB
+  web:
+    resources:
+      # API REST pura: sin archivos estáticos (rutas inexistentes → 404 estándar)
+      add-mappings: false
+  r2dbc:
+    url: r2dbc:h2:mem:///productdb?options=DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    # OWASP A07: credenciales por variables de entorno (sin secretos en el código)
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:}
+    pool:
+      enabled: true
+      initial-size: 2
+      max-size: 10
+      max-idle-time: 30m
+      max-acquire-time: 5s
+      validation-query: SELECT 1
+  sql:
+    init:
+      # El esquema lo crea R2dbcConfiguration (ConnectionFactoryInitializer)
+      mode: never
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Durabilidad: el broker confirma cuando todas las réplicas tienen el mensaje; sin duplicados por reintentos
+      acks: all
+      properties:
+        enable.idempotence: true
+        # Si Kafka no responde, el envío falla rápido y el outbox lo reintenta en la siguiente pasada
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+
+app:
+  # Versión del pom.xml (filtrado de recursos de Spring Boot); se muestra en Swagger UI
+  version: "@project.version@"
+  messaging:
+    products-topic: ${APP_PRODUCTS_TOPIC:store.products.v1}
+    partitions: 3
+    relay:
+      enabled: ${APP_OUTBOX_RELAY_ENABLED:true}
+      batch-size: 100
+  r2dbc:
+    schema-location: classpath:schema.sql
+  security:
+    jwt:
+      issuer: product-service
+      # Sin valores por defecto: el secreto y las contraseñas nunca van en el repositorio.
+      # Si faltan las variables de entorno, la aplicación no arranca (validación de SecurityProperties).
+      # HS256 exige una clave de al menos 32 caracteres.
+      secret: ${APP_JWT_SECRET:}
+      expiration: 30m
+    # Usuarios que pueden pedir un token. La contraseña puede venir en texto (se cifra con BCrypt al arrancar)
+    # o ya cifrada con prefijo, p. ej. {bcrypt}$2a$10$...
+    users:
+      - username: ${APP_ADMIN_USER:admin}
+        password: ${APP_ADMIN_PASSWORD:}
+        roles: [ADMIN]
+      - username: ${APP_VIEWER_USER:consulta}
+        password: ${APP_VIEWER_PASSWORD:}
+        roles: [USER]
+
+# Documentación OpenAPI / Swagger UI. Activa por defecto en local; en el perfil docker se apaga
+# (no exponer la documentación en producción salvo que se quiera: APP_DOCS_ENABLED=true).
+springdoc:
+  api-docs:
+    enabled: ${APP_DOCS_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${APP_DOCS_ENABLED:true}
+    path: /swagger-ui.html
+    # false: al recargar la página se vuelve a autorizar; así nunca queda una sesión con el token vencido (401)
+    persist-authorization: false
+    operations-sorter: method
+    tags-sorter: alpha
+    display-request-duration: true
+    try-it-out-enabled: true
+    doc-expansion: list
+    default-models-expand-depth: 1
+    filter: true
+  default-produces-media-type: application/json
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+logging:
+  level:
+    com.microservice.product: INFO
+
+---
+# Perfil para Docker: H2 en archivo para que los datos sobrevivan a reinicios del contenedor.
+spring:
+  config:
+    activate:
+      on-profile: docker
+  r2dbc:
+    url: r2dbc:h2:file:///./data/productdb
+# En Docker/producción la documentación queda apagada salvo APP_DOCS_ENABLED=true
+springdoc:
+  api-docs:
+    enabled: ${APP_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${APP_DOCS_ENABLED:false}

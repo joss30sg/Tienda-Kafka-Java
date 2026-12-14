@@ -1,0 +1,359 @@
+{
+  "info": {
+    "name": "Product Service · Productos de la tienda",
+    "description": "CRUD reactivo de productos (Spring WebFlux + R2DBC + H2) con JWT.\n\n**Uso**\n1. Importa la colección y un entorno de `docs/postman/` (local o Codespaces).\n2. En el entorno escribe `adminPassword` y `viewerPassword` (APP_ADMIN_PASSWORD / APP_VIEWER_PASSWORD).\n3. Ejecuta la colección completa con **Run collection**: cada petición tiene pruebas automáticas.\n\nLa colección se puede repetir contra el mismo servidor: cada ejecución usa un código de producto único y elimina lo que crea.\n\n**Codespaces con puerto privado:** escribe tu token de GitHub en `githubToken` (se envía como cabecera X-Github-Token) o cambia el puerto 8080 a Public.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": { "type": "text/javascript", "exec": [
+        "// Puerto privado de GitHub Codespaces: autentica la petición con el token de GitHub",
+        "const githubToken = pm.variables.get('githubToken');",
+        "if (githubToken) { pm.request.headers.upsert({ key: 'X-Github-Token', value: githubToken }); }"
+      ]}
+    }
+  ],
+  "variable": [
+    { "key": "token", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "productId", "value": "" },
+    { "key": "productCode", "value": "" },
+    { "key": "version", "value": "0" },
+    { "key": "staleVersion", "value": "0" }
+  ],
+  "item": [
+    {
+      "name": "CRUD",
+      "description": "Flujo completo en orden: login → crear → listar → consultar → actualizar → eliminar.",
+      "item": [
+        {
+          "name": "1. Login ADMIN · obtener token",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json();",
+            "pm.test('devuelve un token Bearer de 30 minutos', () => {",
+            "  pm.expect(body.tokenType).to.eql('Bearer');",
+            "  pm.expect(body.expiresIn).to.eql(1800);",
+            "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+            "});",
+            "pm.collectionVariables.set('token', body.accessToken);",
+            "pm.collectionVariables.set('adminToken', body.accessToken);"
+          ]}}],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{adminUser}}\",\n  \"password\": \"{{adminPassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/token", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "token"] }
+          }
+        },
+        {
+          "name": "2. Crear producto (POST → 201)",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "// Código único por ejecución para poder repetir la colección",
+              "pm.collectionVariables.set('productCode', 'PM-' + Date.now().toString().slice(-9));"
+            ]}},
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "pm.test('cabeceras Location y ETag', () => {",
+              "  pm.response.to.have.header('Location');",
+              "  pm.response.to.have.header('ETag', '\"0\"');",
+              "});",
+              "const body = pm.response.json();",
+              "pm.test('devuelve el producto guardado', () => {",
+              "  pm.expect(body.code).to.eql(pm.collectionVariables.get('productCode'));",
+              "  pm.expect(body.version).to.eql(0);",
+              "  pm.expect(body.price).to.eql(65.5);",
+              "});",
+              "pm.collectionVariables.set('productId', body.id);",
+              "pm.collectionVariables.set('version', body.version);"
+            ]}}
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Parlante portátil\",\n  \"brand\": \"Casa Linda\",\n  \"category\": \"ELECTRONICA\",\n  \"description\": \"Resistente al agua, 12 horas de batería\",\n  \"price\": 65.50,\n  \"stock\": 80\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/products", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products"] }
+          }
+        },
+        {
+          "name": "3. Listar productos paginados (GET → 200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json();",
+            "pm.test('respuesta paginada', () => pm.expect(body).to.have.keys('content', 'page', 'size', 'totalElements', 'totalPages'));",
+            "pm.test('incluye el producto creado', () => {",
+            "  const codes = body.content.map(p => p.code);",
+            "  pm.expect(codes).to.include(pm.collectionVariables.get('productCode'));",
+            "});"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products?page=0&size=100",
+              "host": ["{{baseUrl}}"], "path": ["api", "v1", "products"],
+              "query": [{ "key": "page", "value": "0" }, { "key": "size", "value": "100" }]
+            }
+          }
+        },
+        {
+          "name": "3.1 Listar todo como flujo Flux (GET /all → 200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json();",
+            "pm.test('arreglo con todo el catálogo', () => pm.expect(body).to.be.an('array').that.is.not.empty);",
+            "pm.test('incluye el producto creado', () => pm.expect(body.map(p => p.code)).to.include(pm.collectionVariables.get('productCode')));"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/v1/products/all", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "all"] }
+          }
+        },
+        {
+          "name": "4. Consultar producto por id (GET → 200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "pm.test('ETag con la versión', () => pm.response.to.have.header('ETag'));",
+            "const body = pm.response.json();",
+            "pm.test('es el producto creado', () => pm.expect(body.id).to.eql(Number(pm.collectionVariables.get('productId'))));",
+            "pm.collectionVariables.set('version', body.version);"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/products/{{productId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "{{productId}}"] }
+          }
+        },
+        {
+          "name": "5. Actualizar producto (PUT con If-Match → 200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json();",
+            "pm.test('guarda los cambios', () => {",
+            "  pm.expect(body.name).to.eql('Parlante portátil Pro');",
+            "  pm.expect(body.stock).to.eql(300000);",
+            "});",
+            "pm.test('la versión se incrementa', () => pm.expect(body.version).to.eql(Number(pm.collectionVariables.get('version')) + 1));",
+            "pm.collectionVariables.set('staleVersion', pm.collectionVariables.get('version'));",
+            "pm.collectionVariables.set('version', body.version);"
+          ]}}],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "\"{{version}}\"" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Parlante portátil Pro\",\n  \"brand\": \"Casa Linda\",\n  \"category\": \"ELECTRONICA\",\n  \"description\": \"Resistente al agua, 20 horas de batería\",\n  \"price\": 72.00,\n  \"stock\": 60\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/products/{{productId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "{{productId}}"] }
+          }
+        },
+        {
+          "name": "6. Eliminar producto (DELETE → 204)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+          ]}}],
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/api/v1/products/{{productId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "{{productId}}"] }
+          }
+        },
+        {
+          "name": "7. Consultar el producto eliminado (GET → 404)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('404 Not Found: el producto ya no existe', () => pm.response.to.have.status(404));"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/products/{{productId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "{{productId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Errores",
+      "description": "Casos de error con el formato RFC 9457 (application/problem+json).",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "if (pm.response.code >= 400) {",
+        "  pm.test('formato RFC 9457 (application/problem+json)', () => {",
+        "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+        "    pm.expect(pm.response.json()).to.include.keys('type', 'title', 'status', 'detail', 'instance');",
+        "  });",
+        "}"
+      ]}}],
+      "item": [
+        {
+          "name": "Preparar · crear producto de prueba",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "pm.collectionVariables.set('token', pm.collectionVariables.get('adminToken'));",
+              "pm.collectionVariables.set('productCode', 'PM-' + Date.now().toString().slice(-9));"
+            ]}},
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('productId', pm.response.json().id);"
+            ]}}
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Juego de sábanas\",\n  \"brand\": \"Pixel\",\n  \"category\": \"HOGAR\",\n  \"price\": 25.00,\n  \"stock\": 40\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/products", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products"] }
+          }
+        },
+        {
+          "name": "Datos inválidos → 400 con detalle por campo",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+            "pm.test('lista errores por campo', () => pm.expect(pm.response.json().errors).to.not.be.empty);"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"x\",\n  \"name\": \"\",\n  \"brand\": \"Sonora\",\n  \"category\": \"ELECTRONICA\",\n  \"price\": 0\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/products", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products"] }
+          }
+        },
+        {
+          "name": "Sin token → 401",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+            "pm.test('WWW-Authenticate: Bearer', () => pm.response.to.have.header('WWW-Authenticate', 'Bearer'));"
+          ]}}],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/products", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products"] }
+          }
+        },
+        {
+          "name": "Login con contraseña incorrecta → 401",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+          ]}}],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{adminUser}}\",\n  \"password\": \"incorrecta\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/token", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "token"] }
+          }
+        },
+        {
+          "name": "Login USER (solo consulta)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('token', pm.response.json().accessToken);"
+          ]}}],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{viewerUser}}\",\n  \"password\": \"{{viewerPassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/token", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "token"] }
+          }
+        },
+        {
+          "name": "USER puede listar → 200",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/products", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products"] }
+          }
+        },
+        {
+          "name": "USER intenta eliminar → 403",
+          "event": [
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('403 Forbidden', () => pm.response.to.have.status(403));",
+              "pm.collectionVariables.set('token', pm.collectionVariables.get('adminToken'));"
+            ]}}
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/api/v1/products/{{productId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "{{productId}}"] }
+          }
+        },
+        {
+          "name": "Código duplicado → 409",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+          ]}}],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Duplicado\",\n  \"brand\": \"Pixel\",\n  \"category\": \"HOGAR\",\n  \"price\": 25.00,\n  \"stock\": 40\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/products", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products"] }
+          }
+        },
+        {
+          "name": "Producto inexistente → 404",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
+          ]}}],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/v1/products/999999", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "999999"] }
+          }
+        },
+        {
+          "name": "PUT sin If-Match → 428",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('428 Precondition Required', () => pm.response.to.have.status(428));"
+          ]}}],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Sin If-Match\",\n  \"brand\": \"Pixel\",\n  \"category\": \"HOGAR\",\n  \"price\": 25.00,\n  \"stock\": 40\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/products/{{productId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "{{productId}}"] }
+          }
+        },
+        {
+          "name": "PUT con versión vieja → 412",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "// Primero actualiza a la versión 1 para que \"0\" quede obsoleta",
+              "pm.sendRequest({",
+              "  url: pm.variables.replaceIn('{{baseUrl}}/api/v1/products/{{productId}}'),",
+              "  method: 'PUT',",
+              "  header: Object.assign({ 'Content-Type': 'application/json', 'If-Match': '\"0\"',",
+              "    'Authorization': 'Bearer ' + pm.collectionVariables.get('adminToken') },",
+              "    pm.variables.get('githubToken') ? { 'X-Github-Token': pm.variables.get('githubToken') } : {}),",
+              "  body: { mode: 'raw', raw: pm.request.body.raw.replace('Cambio con versión vieja', 'Juego de sábanas v1') }",
+              "}, (err, res) => pm.test('preparación: producto pasa a la versión 1', () => pm.expect(res.code).to.eql(200)));"
+            ]}},
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('412 Precondition Failed', () => pm.response.to.have.status(412));"
+            ]}}
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "\"0\"" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Cambio con versión vieja\",\n  \"brand\": \"Pixel\",\n  \"category\": \"HOGAR\",\n  \"price\": 25.00,\n  \"stock\": 40\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/products/{{productId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "{{productId}}"] }
+          }
+        },
+        {
+          "name": "Limpiar · eliminar producto de prueba",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+          ]}}],
+          "request": {
+            "method": "DELETE",
+            "url": { "raw": "{{baseUrl}}/api/v1/products/{{productId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "products", "{{productId}}"] }
+          }
+        }
+      ]
+    }
+  ]
+}

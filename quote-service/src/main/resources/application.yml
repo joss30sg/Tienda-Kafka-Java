@@ -1,0 +1,91 @@
+server:
+  port: 8081
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+    include-exception: false
+
+spring:
+  application:
+    name: quote-service
+  r2dbc:
+    url: r2dbc:h2:mem:///quotedb?options=DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:}
+  sql:
+    init:
+      # Crea las tablas de schema.sql al arrancar (sentencias idempotentes: IF NOT EXISTS)
+      mode: always
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${APP_CONSUMER_GROUP:quote-service}
+      # Un consumidor nuevo lee el tópico desde el principio: reconstruye el catálogo completo
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      # El offset se confirma después de procesar cada mensaje
+      ack-mode: record
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+
+app:
+  security:
+    jwt:
+      # Mismo emisor y clave que product-service (los tokens se piden allí)
+      issuer: ${APP_JWT_ISSUER:product-service}
+      secret: ${APP_JWT_SECRET:}
+  messaging:
+    products-topic: ${APP_PRODUCTS_TOPIC:store.products.v1}
+    products-dlt-topic: ${APP_PRODUCTS_DLT_TOPIC:store.products.v1.DLT}
+    quotes-topic: ${APP_QUOTES_TOPIC:store.quotes.v1}
+    partitions: 3
+    retry:
+      interval-ms: 1000
+      max-attempts: 2
+    relay:
+      enabled: ${APP_OUTBOX_RELAY_ENABLED:true}
+      batch-size: 100
+
+springdoc:
+  api-docs:
+    enabled: ${APP_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${APP_DOCS_ENABLED:true}
+    path: /swagger-ui.html
+    persist-authorization: false
+    try-it-out-enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+logging:
+  level:
+    com.microservice.quote: INFO
+
+---
+# Perfil Docker: H2 en archivo. El catálogo y las cotizaciones sobreviven a reinicios, de modo que los offsets
+# confirmados en Kafka siguen siendo coherentes con lo que ya se aplicó.
+spring:
+  config:
+    activate:
+      on-profile: docker
+  r2dbc:
+    url: r2dbc:h2:file:///./data/quotedb

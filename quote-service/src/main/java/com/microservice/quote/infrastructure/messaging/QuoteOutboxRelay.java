@@ -1,0 +1,86 @@
+package com.microservice.quote.infrastructure.messaging;
+
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+
+/** Publica en Kafka, en orden, los eventos pendientes de {@code quote_outbox} ("al menos una vez"). */
+@Component
+@ConditionalOnProperty(prefix = "app.messaging.relay", name = "enabled", havingValue = "true", matchIfMissing = true)
+public class QuoteOutboxRelay {
+
+    private static final Logger log = LoggerFactory.getLogger(QuoteOutboxRelay.class);
+
+    private final DatabaseClient database;
+    private final KafkaTemplate<String, String> kafka;
+    private final MessagingProperties properties;
+    private final Clock clock;
+
+    public QuoteOutboxRelay(DatabaseClient database, KafkaTemplate<String, String> kafka,
+                            MessagingProperties properties, Clock clock) {
+        this.database = database;
+        this.kafka = kafka;
+        this.properties = properties;
+        this.clock = clock;
+    }
+
+    @Scheduled(fixedDelayString = "${app.messaging.relay.interval-ms:1000}")
+    public void publishPending() {
+        relayOnce().block(Duration.ofSeconds(30));
+    }
+
+    public Mono<Long> relayOnce() {
+        return database.sql("SELECT id, event_id, aggregate_id, event_type, payload FROM quote_outbox "
+                        + "WHERE published_at IS NULL ORDER BY id LIMIT :limit")
+                .bind("limit", properties.relay().batchSize())
+                .map((row, metadata) -> new PendingEvent(
+                        row.get("id", Long.class),
+                        row.get("event_id", String.class),
+                        row.get("aggregate_id", String.class),
+                        row.get("event_type", String.class),
+                        row.get("payload", String.class)))
+                .all()
+                .concatMap(event -> send(event).then(markPublished(event.id())).thenReturn(event))
+                .count()
+                .doOnNext(sent -> {
+                    if (sent > 0) {
+                        log.info("[OUTBOX] {} cotización(es) publicadas en {}", sent, properties.quotesTopic());
+                    }
+                })
+                .onErrorResume(error -> {
+                    log.warn("[OUTBOX] Kafka no disponible, se reintentará: {}", error.getMessage());
+                    return Mono.just(0L);
+                });
+    }
+
+    private Mono<Void> send(PendingEvent event) {
+        ProducerRecord<String, String> message =
+                new ProducerRecord<>(properties.quotesTopic(), event.aggregateId(), event.payload());
+        message.headers().add("eventType", event.eventType().getBytes(StandardCharsets.UTF_8));
+        message.headers().add("eventId", event.eventId().getBytes(StandardCharsets.UTF_8));
+        return Mono.fromFuture(() -> kafka.send(message)).then();
+    }
+
+    private Mono<Void> markPublished(Long id) {
+        return database.sql("UPDATE quote_outbox SET published_at = :now WHERE id = :id")
+                .bind("now", LocalDateTime.now(clock))
+                .bind("id", id)
+                .fetch()
+                .rowsUpdated()
+                .then();
+    }
+
+    private record PendingEvent(Long id, String eventId, String aggregateId, String eventType, String payload) {
+    }
+}
