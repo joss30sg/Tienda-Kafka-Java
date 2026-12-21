@@ -184,8 +184,13 @@ class QuoteServiceKafkaIntegrationTest {
         }
 
         // Métrica de negocio para Grafana: cotizaciones creadas por tipo de cliente
-        assertThat(meters.get("tienda.quotes.created").tag("customer_type", "FRECUENTE").counter().count())
+        assertThat(meters.get("tienda.quotes").tag("customer_type", "FRECUENTE").counter().count())
                 .isGreaterThanOrEqualTo(1);
+        // Prometheus la lee sin token desde /actuator/prometheus
+        String metrics = client.get().uri("/actuator/prometheus").exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class).returnResult().getResponseBody();
+        assertThat(metrics).containsPattern("(?m)^tienda_quotes_total\\{.*customer_type=\"FRECUENTE\"");
     }
 
     @Test

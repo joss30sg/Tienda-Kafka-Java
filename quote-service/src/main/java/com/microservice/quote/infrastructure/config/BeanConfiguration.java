@@ -27,7 +27,8 @@ import java.time.Clock;
 @Configuration
 public class BeanConfiguration {
 
-    static final String QUOTES_METRIC = "tienda.quotes.created";
+    // En Prometheus queda como tienda_quotes_total (el sufijo "_created" está reservado por OpenMetrics)
+    static final String QUOTES_METRIC = "tienda.quotes";
 
     @Bean
     public Clock clock() {

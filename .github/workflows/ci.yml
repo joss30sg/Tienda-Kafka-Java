@@ -135,7 +135,7 @@ jobs:
           [ "${cruzan:-0}" -ge 1 ]
 
           # 2. Métricas de negocio expuestas para Prometheus
-          curl -fs http://localhost:8081/actuator/prometheus | grep -E '^tienda_quotes_created_total\{.*customer_type="FRECUENTE"'
+          curl -fs http://localhost:8081/actuator/prometheus | grep -E '^tienda_quotes_total\{.*customer_type="FRECUENTE"'
           curl -fs http://localhost:8080/actuator/prometheus | grep -E '^tienda_outbox_published_total'
 
           # 3. Prometheus lee los dos servicios

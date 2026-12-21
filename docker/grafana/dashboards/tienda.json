@@ -21,7 +21,7 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
       "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
-      "targets": [ { "refId": "A", "expr": "sum(tienda_quotes_created_total) or vector(0)" } ]
+      "targets": [ { "refId": "A", "expr": "sum(tienda_quotes_total) or vector(0)" } ]
     },
     {
       "id": 3, "type": "stat", "title": "Eventos publicados por el outbox",
@@ -54,7 +54,7 @@
       "description": "Cotizaciones creadas en los últimos 5 minutos, por tipo de cliente.",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
-      "targets": [ { "refId": "A", "expr": "sum by (customer_type) (increase(tienda_quotes_created_total[5m]))",
+      "targets": [ { "refId": "A", "expr": "sum by (customer_type) (increase(tienda_quotes_total[5m]))",
                      "legendFormat": "{{customer_type}}" } ]
     },
     {

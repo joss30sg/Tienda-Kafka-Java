@@ -134,7 +134,7 @@ el relay lo publica, continúa esa misma traza y la pasa en las cabeceras del me
 
 | Métrica | Qué cuenta |
 |---|---|
-| `tienda_quotes_created_total` | Cotizaciones creadas, por tipo de cliente |
+| `tienda_quotes_total` | Cotizaciones creadas, por tipo de cliente |
 | `tienda_catalog_changes_total` | Eventos de producto recibidos, aplicados o descartados (repetidos o atrasados) |
 | `tienda_outbox_published_total` | Eventos que el outbox ya envió a Kafka |
 | `tienda_outbox_failures_total` | Veces que el outbox no pudo publicar porque Kafka no respondió (se reintenta) |
