@@ -29,34 +29,33 @@ Cada servicio tiene su propio README con endpoints, eventos, errores y configura
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Admin
-    actor Cliente
+    participant Admin
     participant PS as product-service
-    participant PDB as BD productos<br/>(+ outbox)
+    participant PDB as BD de productos y outbox
     participant K as Kafka
     participant QS as quote-service
-    participant QDB as BD cotizaciones<br/>(catálogo + outbox)
+    participant QDB as BD de catálogo, cotizaciones y outbox
+    participant Cliente
 
-    Admin->>PS: POST /api/v1/products (JWT rol ADMIN)
-    PS->>PDB: producto + evento CREATED<br/>(misma transacción)
+    Admin->>PS: POST /api/v1/products con JWT de rol ADMIN
+    PS->>PDB: guarda producto y evento CREATED en la misma transacción
     PS-->>Admin: 201 Created
-    loop Relay del outbox (cada segundo)
-        PS->>PDB: eventos pendientes
-        PS->>K: store.products.v1 (clave = id producto)
-        PS->>PDB: marcar como publicado
+    loop Relay del outbox, cada segundo
+        PS->>PDB: lee eventos pendientes
+        PS->>K: publica en store.products.v1, clave = id del producto
+        PS->>PDB: marca como publicado
     end
     K->>QS: evento de producto
     alt versión mayor que la guardada
-        QS->>QDB: actualizar catálogo local
+        QS->>QDB: actualiza el catálogo local
     else repetido o atrasado
-        QS->>QS: descartar (idempotencia)
+        QS->>QS: lo descarta, idempotencia
     end
-    Cliente->>QS: POST /api/v1/quotes (mismo JWT)
-    QS->>QDB: leer catálogo local
-    QS->>QDB: cotización + evento QUOTE_CREATED<br/>(misma transacción)
-    QS-->>Cliente: 201 Created (precio unitario y total)
-    QS->>K: store.quotes.v1 (relay del outbox)
+    Cliente->>QS: POST /api/v1/quotes con el mismo JWT
+    QS->>QDB: lee el catálogo local
+    QS->>QDB: guarda cotización y evento QUOTE_CREATED en la misma transacción
+    QS-->>Cliente: 201 Created con precio unitario y total
+    QS->>K: publica en store.quotes.v1 con el relay del outbox
 ```
 
 ## Decisiones de diseño
