@@ -66,6 +66,7 @@ class QuoteOutboxTest {
                 LocalDateTime.of(2026, 12, 14, 9, 0));
     }
 
+    @SuppressWarnings("unchecked")
     private void kafkaAccepts() {
         when(kafka.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
@@ -109,6 +110,7 @@ class QuoteOutboxTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void whenKafkaIsDownTheEventStaysPendingAndIsSentLater() {
         when(kafka.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker caído")))
