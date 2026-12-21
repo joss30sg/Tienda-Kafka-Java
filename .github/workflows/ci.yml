@@ -29,19 +29,19 @@ jobs:
           cache: maven
           cache-dependency-path: ${{ matrix.service }}/pom.xml
 
-      # La distribución de Maven que descarga el wrapper se guarda en caché entre ejecuciones
-      - name: Caché del Maven Wrapper
+      # Maven se descarga una sola vez y se reutiliza en las siguientes ejecuciones
+      - name: Guardar Maven en caché
         uses: actions/cache@v4
         with:
           path: ~/.m2/wrapper
-          key: maven-wrapper-${{ hashFiles(format('{0}/.mvn/wrapper/maven-wrapper.properties', matrix.service)) }}
+          key: maven-wrapper-${{ runner.os }}-${{ hashFiles(format('{0}/.mvn/wrapper/maven-wrapper.properties', matrix.service)) }}
 
-      # Si Maven Central falla un momento, reintenta la descarga en lugar de marcar el CI en rojo
+      # Si el servidor de Maven falla un momento, se reintenta (3 veces) en lugar de marcar el CI en rojo
       - name: Preparar Maven (con reintentos)
         run: |
           for intento in 1 2 3; do
             ./mvnw -B -ntp -v && exit 0
-            echo "No se pudo preparar Maven (intento $intento de 3); reintentando en 15 s..."
+            echo "No se pudo descargar Maven (intento $intento de 3). Reintentando en 15 segundos..."
             sleep 15
           done
           exit 1
