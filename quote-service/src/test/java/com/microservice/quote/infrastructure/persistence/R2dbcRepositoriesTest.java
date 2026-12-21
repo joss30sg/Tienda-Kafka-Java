@@ -1,6 +1,6 @@
 package com.microservice.quote.infrastructure.persistence;
 
-import com.microservice.quote.TestDatabase;
+import com.microservice.quote.PostgresTestDatabase;
 import com.microservice.quote.domain.model.CatalogProduct;
 import com.microservice.quote.domain.model.Category;
 import com.microservice.quote.domain.model.CustomerType;
@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Adaptadores R2DBC contra una base H2 real con el esquema del servicio. */
+/** Adaptadores R2DBC contra PostgreSQL real (Testcontainers) con el esquema del servicio. */
 @DisplayName("Repositorios R2DBC")
 class R2dbcRepositoriesTest {
 
@@ -25,7 +25,7 @@ class R2dbcRepositoriesTest {
 
     @BeforeEach
     void setUp() {
-        DatabaseClient database = TestDatabase.create();
+        DatabaseClient database = PostgresTestDatabase.freshWithSchema("repos").client();
         catalog = new R2dbcCatalogRepository(database);
         quotes = new R2dbcQuoteRepository(database);
     }

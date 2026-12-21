@@ -62,7 +62,7 @@ class OutboxKafkaIntegrationTest {
         // La prueba ejecuta el relay a mano: así controla cuándo se envía
         registry.add("app.messaging.relay.interval-ms", () -> "3600000");
         // Base propia: el outbox solo contiene los eventos que genera esta prueba
-        registry.add("spring.r2dbc.url", () -> TestDatabases.isolatedUrl("outbox"));
+        PostgresTestDatabase.named("outbox").register(registry);
     }
 
     @Autowired

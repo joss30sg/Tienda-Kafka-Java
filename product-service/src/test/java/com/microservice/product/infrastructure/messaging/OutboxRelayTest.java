@@ -1,20 +1,16 @@
 package com.microservice.product.infrastructure.messaging;
 
-import io.r2dbc.spi.ConnectionFactories;
-import io.r2dbc.spi.ConnectionFactory;
+import com.microservice.product.PostgresTestDatabase;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
-import org.springframework.r2dbc.connection.init.ResourceDatabasePopulator;
 import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.test.StepVerifier;
 
 import java.time.LocalDateTime;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static com.microservice.product.ProductFixtures.FIXED_CLOCK;
@@ -25,7 +21,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Relay del outbox cuando Kafka falla: el evento no se pierde ni se marca como enviado, y sale en el siguiente
- * intento. La base es H2 real con el esquema del servicio; Kafka es un doble de prueba.
+ * intento. La base es PostgreSQL real (Testcontainers) con el esquema del servicio; Kafka es un doble de prueba.
  */
 @DisplayName("OutboxRelay · Kafka no disponible")
 class OutboxRelayTest {
@@ -37,10 +33,7 @@ class OutboxRelayTest {
 
     @BeforeEach
     void setUp() {
-        ConnectionFactory factory = ConnectionFactories.get(
-                "r2dbc:h2:mem:///relay-" + UUID.randomUUID() + "?options=DB_CLOSE_DELAY=-1");
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).populate(factory).block();
-        database = DatabaseClient.create(factory);
+        database = PostgresTestDatabase.freshWithSchema("relay").client();
         relay = new OutboxRelay(database, kafka,
                 new MessagingProperties("test.products", 1, new MessagingProperties.Relay(true, 10)), FIXED_CLOCK);
 

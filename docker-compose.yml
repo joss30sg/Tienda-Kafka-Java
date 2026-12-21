@@ -5,13 +5,57 @@
 #   product-service : http://localhost:8080  (Swagger; aquí se pide el token)
 #   quote-service   : http://localhost:8081  (Swagger; usa el mismo token)
 #   Kafka UI        : http://localhost:8090  (tópicos, mensajes y grupos de consumidores)
+#   PostgreSQL      : localhost:5432         (bases productdb y quotedb, usuario "tienda")
 #
 # Credenciales: docker compose logs product-service
-# Los secretos se generan la primera vez en el volumen "secrets" (nunca en el repositorio).
-# quote-service lee de ese volumen solo la clave JWT, para validar los tokens de product-service.
+# Los secretos se generan la primera vez en el volumen "secrets" (nunca en el repositorio):
+# la contraseña de PostgreSQL (secrets-init) y la clave JWT y las contraseñas de la API (product-service).
+# quote-service lee de ese volumen la clave JWT, para validar los tokens de product-service.
 name: tienda-kafka
 
 services:
+  # Genera una sola vez la contraseña de PostgreSQL en el volumen de secretos y termina.
+  # Permisos: la lee PostgreSQL (usuario 70) y los servicios (grupo 10001); nadie más.
+  secrets-init:
+    image: alpine:3.20
+    volumes:
+      - secrets:/secrets
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        if [ ! -s /secrets/db_password ]; then
+          head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > /secrets/db_password
+          echo "Contraseña de PostgreSQL generada en el volumen de secretos"
+        fi
+        chown 10001:10001 /secrets && chmod 711 /secrets
+        chown 70:10001 /secrets/db_password && chmod 640 /secrets/db_password
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: postgres
+    ports:
+      # Solo desde este equipo, para ejecutar los servicios sin Docker o inspeccionar la base
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: tienda
+      POSTGRES_PASSWORD_FILE: /secrets/db_password
+      POSTGRES_DB: productdb
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - secrets:/secrets:ro
+      # Crea la segunda base (quotedb) la primera vez
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tienda -d productdb && pg_isready -U tienda -d quotedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+
   kafka:
     image: apache/kafka:3.9.1
     container_name: kafka
@@ -57,7 +101,8 @@ services:
     build:
       context: ./product-service
       args:
-        SKIP_TESTS: ${SKIP_TESTS:-false}
+        # Las pruebas necesitan Docker (Testcontainers): corren con ./mvnw verify y en el CI
+        SKIP_TESTS: ${SKIP_TESTS:-true}
     image: product-service:1.1.0
     container_name: product-service
     ports:
@@ -65,18 +110,23 @@ services:
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       APP_DOCS_ENABLED: "true"
+      DB_HOST: postgres
+      DB_NAME: productdb
+      DB_USERNAME: tienda
+      DB_PASSWORD_FILE: /app/secrets/db_password
     volumes:
-      - product-data:/app/data
       - secrets:/app/secrets
     depends_on:
       kafka:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
 
   quote-service:
     build:
       context: ./quote-service
       args:
-        SKIP_TESTS: ${SKIP_TESTS:-false}
+        SKIP_TESTS: ${SKIP_TESTS:-true}
     image: quote-service:1.0.0
     container_name: quote-service
     ports:
@@ -84,18 +134,22 @@ services:
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       APP_DOCS_ENABLED: "true"
+      DB_HOST: postgres
+      DB_NAME: quotedb
+      DB_USERNAME: tienda
+      DB_PASSWORD_FILE: /app/shared-secrets/db_password
     volumes:
-      - quote-data:/app/data
-      # Solo lectura: toma la clave JWT que generó product-service
+      # Solo lectura: toma la clave JWT que generó product-service y la contraseña de PostgreSQL
       - secrets:/app/shared-secrets:ro
     depends_on:
       kafka:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
       product-service:
         condition: service_healthy
 
 volumes:
   kafka-data:
-  product-data:
-  quote-data:
+  postgres-data:
   secrets:

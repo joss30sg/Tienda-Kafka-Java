@@ -18,9 +18,10 @@ spring:
       # API REST pura: sin archivos estáticos (rutas inexistentes → 404 estándar)
       add-mappings: false
   r2dbc:
-    url: r2dbc:h2:mem:///productdb?options=DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    # PostgreSQL. En Docker Compose el host es "postgres"; en local, levanta solo la base: docker compose up -d postgres
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:productdb}
     # OWASP A07: credenciales por variables de entorno (sin secretos en el código)
-    username: ${DB_USERNAME:sa}
+    username: ${DB_USERNAME:tienda}
     password: ${DB_PASSWORD:}
     pool:
       enabled: true
@@ -112,13 +113,11 @@ logging:
     com.microservice.product: INFO
 
 ---
-# Perfil para Docker: H2 en archivo para que los datos sobrevivan a reinicios del contenedor.
+# Perfil para Docker. La base es el contenedor de PostgreSQL de docker-compose (DB_HOST=postgres).
 spring:
   config:
     activate:
       on-profile: docker
-  r2dbc:
-    url: r2dbc:h2:file:///./data/productdb
 # En Docker/producción la documentación queda apagada salvo APP_DOCS_ENABLED=true
 springdoc:
   api-docs:

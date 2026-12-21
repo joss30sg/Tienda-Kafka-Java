@@ -2,7 +2,7 @@ package com.microservice.quote.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.microservice.quote.TestDatabase;
+import com.microservice.quote.PostgresTestDatabase;
 import com.microservice.quote.domain.event.QuoteCreatedEvent;
 import com.microservice.quote.domain.model.Category;
 import com.microservice.quote.domain.model.CustomerType;
@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Transactional Outbox de cotizaciones: el publicador guarda el evento en la base y el relay lo envía a Kafka.
- * La base es H2 real; Kafka es un doble de prueba para simular envíos correctos y caídas.
+ * La base es PostgreSQL real (Testcontainers); Kafka es un doble de prueba para simular envíos correctos y caídas.
  */
 @DisplayName("Outbox de cotizaciones")
 class QuoteOutboxTest {
@@ -53,7 +53,7 @@ class QuoteOutboxTest {
 
     @BeforeEach
     void setUp() {
-        database = TestDatabase.create();
+        database = PostgresTestDatabase.freshWithSchema("outbox").client();
         publisher = new QuoteOutboxPublisher(database, mapper);
         MessagingProperties properties = new MessagingProperties("test.products", "test.products.DLT", TOPIC, 1,
                 new MessagingProperties.Retry(100, 1), new MessagingProperties.Relay(true, 10));

@@ -48,8 +48,12 @@ public class R2dbcCatalogRepository implements CatalogRepositoryPort {
 
     @Override
     public Mono<Void> save(CatalogProduct product) {
-        return database.sql("MERGE INTO catalog_products (" + COLUMNS + ") KEY (product_id) VALUES "
-                        + "(:id, :code, :name, :brand, :category, :price, :stock, :version, :active)")
+        // Inserta o reemplaza en una sola sentencia (upsert estándar de PostgreSQL)
+        return database.sql("INSERT INTO catalog_products (" + COLUMNS + ") VALUES "
+                        + "(:id, :code, :name, :brand, :category, :price, :stock, :version, :active) "
+                        + "ON CONFLICT (product_id) DO UPDATE SET code = EXCLUDED.code, name = EXCLUDED.name, "
+                        + "brand = EXCLUDED.brand, category = EXCLUDED.category, price = EXCLUDED.price, "
+                        + "stock = EXCLUDED.stock, version = EXCLUDED.version, active = EXCLUDED.active")
                 .bind("id", product.productId())
                 .bind("code", product.code())
                 .bind("name", product.name())

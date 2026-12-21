@@ -1,5 +1,6 @@
 package com.microservice.product.infrastructure.persistence;
 
+import com.microservice.product.PostgresTestDatabase;
 import com.microservice.product.domain.model.Category;
 import com.microservice.product.infrastructure.config.R2dbcConfiguration;
 import io.r2dbc.spi.ConnectionFactory;
@@ -13,6 +14,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.r2dbc.connection.init.ConnectionFactoryInitializer;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -22,11 +25,16 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Repositorio R2DBC contra H2 real: valida las consultas derivadas y que las restricciones
- * del schema.sql (UNIQUE y CHECK) protegen los datos aunque se salte la capa de dominio.
+ * Repositorio R2DBC contra PostgreSQL real (Testcontainers): valida las consultas derivadas y que las
+ * restricciones del schema.sql (UNIQUE y CHECK) protegen los datos aunque se salte la capa de dominio.
  */
 @DataR2dbcTest
 class ProductR2dbcRepositoryTest {
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        PostgresTestDatabase.named("repository").register(registry);
+    }
 
     /** Reutiliza el inicializador de producción para crear la tabla desde schema.sql. */
     @TestConfiguration

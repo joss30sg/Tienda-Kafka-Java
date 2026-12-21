@@ -4,6 +4,7 @@
 ![Java 17](https://img.shields.io/badge/Java-17-orange)
 ![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6DB33F)
 ![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-3.9-231F20)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1)
 
 Dos microservicios reactivos de una tienda que se comunican por eventos en **Apache Kafka**:
 
@@ -69,6 +70,7 @@ sequenceDiagram
 | Mensajes que no se pueden procesar (JSON roto, datos faltantes) | **Dead Letter Topic**: los errores transitorios se reintentan; los mensajes inválidos van al DLT sin bloquear la partición |
 | Cotizar sin depender de que product-service esté en línea | **Consistencia eventual**: quote-service usa su copia local del catálogo |
 | Seguridad entre servicios | product-service emite JWT (HS256); quote-service los valida con la misma clave y emisor (OAuth2 Resource Server) |
+| Cada servicio debe ser dueño de sus datos | **Una base por microservicio** en PostgreSQL (`productdb` y `quotedb`): ninguno lee las tablas del otro; solo se comunican por eventos |
 
 Ambos servicios siguen **arquitectura hexagonal**: el dominio y los casos de uso no dependen de Spring ni de Kafka (se comunican por puertos).
 
@@ -84,9 +86,12 @@ Ejemplo: audífonos de S/ 100.00, cliente FRECUENTE, 12 unidades → 100 × 0.95
 ## Ejecutar con Docker
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build          # Kafka, PostgreSQL, ambos servicios y Kafka UI
 docker compose logs product-service   # usuario y contraseña generados
 ```
+
+Todas las contraseñas (PostgreSQL, clave JWT y usuarios de la API) se generan al azar la primera vez y se guardan
+en un volumen de Docker: ninguna está en el repositorio. `docker compose down -v` las borra junto con los datos.
 
 1. En **http://localhost:8080** (Swagger de product-service), pide un token con `POST /api/v1/auth/token` y crea un producto.
 2. En **http://localhost:8090** (Kafka UI) verás el evento en `store.products.v1`.
@@ -103,10 +108,14 @@ cd product-service && ./mvnw verify
 cd quote-service   && ./mvnw verify
 ```
 
+Requiere Docker en ejecución: **Testcontainers** levanta un PostgreSQL real para las pruebas (un solo contenedor por
+ejecución y una base propia para cada prueba, así no comparten datos) y lo elimina al terminar.
+
 - **Unitarias**: casos de uso, regla de cotización e idempotencia del catálogo.
 - **Capa web**: controladores, validación, errores RFC 9457 y seguridad (401, 403 y roles), con JWT simulado.
-- **Persistencia y outbox** contra H2 real: repositorios, orden de publicación y reenvío cuando Kafka está caído.
-- **Integración con Kafka embebido** (sin Docker): API → outbox → Kafka en product-service; evento → catálogo → cotización → evento, versiones atrasadas, bajas, DLT y seguridad en quote-service.
+- **Persistencia y outbox** contra PostgreSQL real: repositorios, restricciones (`UNIQUE`, `CHECK`), versión optimista, upsert del catálogo, orden de publicación y reenvío cuando Kafka está caído.
+- **Integración con Kafka embebido y PostgreSQL**: API → outbox → Kafka en product-service; evento → catálogo → cotización → evento, versiones atrasadas, bajas, DLT y seguridad en quote-service.
+- **De punta a punta en el CI**: levanta todo con Docker Compose, crea un producto por la API y comprueba que llega por Kafka y se cotiza con el precio correcto.
 - **Arquitectura**: en ambos servicios, una prueba falla si el dominio o los casos de uso importan Spring o la infraestructura.
 - **Cobertura con JaCoCo**, misma política en ambos servicios: `verify` falla si todo el servicio baja del **80%** o los casos de uso del **90%**, en líneas, instrucciones y ramas. El CI de GitHub Actions ejecuta lo mismo en cada cambio.
 
@@ -119,4 +128,4 @@ Cada servicio genera `target/site/jacoco/cumplimiento-cobertura.html` con los m�
 
 ## Tecnologías
 
-Java 17 · Spring Boot 3.5 · Spring WebFlux · R2DBC + H2 · Spring Kafka · Apache Kafka 3.9 (KRaft) · Spring Security (JWT / OAuth2 Resource Server) · springdoc OpenAPI · JUnit 5 · Mockito · Reactor Test · Kafka embebido · JaCoCo · Docker Compose · GitHub Actions
+Java 17 · Spring Boot 3.5 · Spring WebFlux · R2DBC + PostgreSQL 17 · Testcontainers · Spring Kafka · Apache Kafka 3.9 (KRaft) · Spring Security (JWT / OAuth2 Resource Server) · springdoc OpenAPI · JUnit 5 · Mockito · Reactor Test · Kafka embebido · JaCoCo · Docker Compose · GitHub Actions

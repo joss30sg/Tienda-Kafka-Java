@@ -36,7 +36,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pruebas de integración contra H2 en memoria con la seguridad JWT real.
+ * Pruebas de integración contra PostgreSQL real (Testcontainers) con la seguridad JWT real.
  * El secreto JWT y las contraseñas se generan al azar en cada ejecución (ninguno está en el repositorio)
  * y se inyectan como las variables de entorno que usa application.yml.
  */
@@ -57,7 +57,7 @@ class ProductCrudIntegrationTest {
         registry.add("APP_OUTBOX_RELAY_ENABLED", () -> "false");
         registry.add("spring.kafka.admin.auto-create", () -> "false");
         // Base propia: sus eventos pendientes no deben llegar al outbox de otras pruebas de la misma JVM
-        registry.add("spring.r2dbc.url", () -> TestDatabases.isolatedUrl("crud"));
+        PostgresTestDatabase.named("crud").register(registry);
     }
 
     @Autowired

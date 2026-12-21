@@ -21,6 +21,12 @@ is_secret_var() {
     case " $SECRET_VARS " in *" $1 "*) return 0 ;; *) return 1 ;; esac
 }
 
+# Contraseña de PostgreSQL desde un archivo (docker-compose la genera en el volumen de secretos)
+if [ -z "${DB_PASSWORD:-}" ] && [ -n "${DB_PASSWORD_FILE:-}" ] && [ -r "$DB_PASSWORD_FILE" ]; then
+    DB_PASSWORD=$(cat "$DB_PASSWORD_FILE")
+    export DB_PASSWORD
+fi
+
 missing=""
 for name in $SECRET_VARS; do
     eval "value=\${$name:-}"

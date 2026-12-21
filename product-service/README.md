@@ -1,10 +1,10 @@
 # product-service
 
 Microservicio reactivo para el catálogo de productos de una tienda (electrónica, ropa, deportes, hogar, juguetes y
-alimentos). CRUD con `Mono`/`Flux` sobre Spring WebFlux y persistencia no bloqueante con R2DBC + H2.
+alimentos). CRUD con `Mono`/`Flux` sobre Spring WebFlux y persistencia no bloqueante con R2DBC + PostgreSQL.
 
-Stack: Java 17 · Spring Boot 3.5 · WebFlux · Spring Data R2DBC · H2 (driver R2DBC) · JUnit 5 · Mockito ·
-JaCoCo · Docker / Docker Compose. Como extra, la API está protegida con JWT (roles `ADMIN` y `USER`).
+Stack: Java 17 · Spring Boot 3.5 · WebFlux · Spring Data R2DBC · PostgreSQL 17 · JUnit 5 · Mockito ·
+Testcontainers · JaCoCo · Docker / Docker Compose. Como extra, la API está protegida con JWT (roles `ADMIN` y `USER`).
 
 ## Contenido
 
@@ -28,11 +28,12 @@ Luego abre http://localhost:8080 (redirige a Swagger UI).
 
 ## 2. Compilar y ejecutar con Docker
 
-No hace falta tener Java ni Maven: la imagen se compila dentro de Docker (multi-etapa, con los tests) y la
-imagen final usa `eclipse-temurin:17-jre-alpine` con un usuario sin privilegios.
+No hace falta tener Java ni Maven: la imagen se compila dentro de Docker (multi-etapa) y la imagen final usa
+`eclipse-temurin:17-jre-alpine` con un usuario sin privilegios. Las pruebas no corren dentro de `docker build`
+porque necesitan Docker para levantar PostgreSQL: se ejecutan con `./mvnw verify` y en el CI.
 
 ```bash
-# Desde la raíz del repositorio: construye la imagen y levanta el servicio
+# Desde la raíz del repositorio: construye las imágenes y levanta PostgreSQL, Kafka y los servicios
 docker compose up -d --build
 
 docker compose ps                   # STATUS debe pasar a "healthy"
@@ -41,30 +42,21 @@ docker compose down                 # detener (los datos quedan en el volumen)
 docker compose down -v              # detener y borrar datos y credenciales
 ```
 
-**Credenciales.** El repositorio no guarda ninguna contraseña. Si no defines las variables, el contenedor
-genera valores aleatorios la primera vez, los guarda en el volumen `secrets` y los muestra en el log.
-Para usar las tuyas, crea un `.env` junto al `docker-compose.yml` (está en `.gitignore`) o pásalo con
-`--env-file`:
+**Credenciales.** El repositorio no guarda ninguna contraseña. La primera vez se generan valores aleatorios en
+el volumen `secrets`: la contraseña de PostgreSQL (servicio `secrets-init`) y la clave JWT y los usuarios de la
+API (este contenedor, que además los muestra en el log). Se reutilizan en cada reinicio.
 
-```properties
-APP_JWT_SECRET=<mínimo 32 caracteres>
-APP_ADMIN_USER=admin
-APP_ADMIN_PASSWORD=<contraseña>
-APP_VIEWER_USER=consulta
-APP_VIEWER_PASSWORD=<contraseña>
-DB_USERNAME=product_user
-DB_PASSWORD=<contraseña>
-```
-
-Otras opciones: `SKIP_TESTS=true` para construir más rápido, `APP_PORT=9090` para otro puerto y
-`APP_DOCS_ENABLED=false` para ocultar Swagger. Sin Compose:
-`docker build -t product-service:1.1.0 product-service`.
+Sin Compose: `docker build -t product-service:1.1.0 product-service` (necesita un PostgreSQL: `DB_HOST`,
+`DB_PASSWORD`).
 
 ## 3. Ejecutar sin Docker
 
-Requiere Java 17 o superior (Maven viene con el wrapper).
+Requiere Java 17 o superior (Maven viene con el wrapper) y PostgreSQL. Lo más simple es levantar solo la base
+con Docker y usar la contraseña que se generó:
 
 ```bash
+docker compose up -d postgres       # desde la raíz del repositorio
+export DB_PASSWORD="$(docker compose exec postgres cat /secrets/db_password)"
 export APP_JWT_SECRET="$(openssl rand -hex 32)"
 export APP_ADMIN_PASSWORD="<contraseña>" APP_VIEWER_PASSWORD="<contraseña>"
 cd product-service
@@ -88,7 +80,8 @@ cd product-service
 | Todo el servicio | 80 % | `jacoco.minimum` |
 | Casos de uso (`application.usecase`) | 90 % | `jacoco.service.minimum` |
 
-Los tests no necesitan variables de entorno. El reporte queda en `product-service/target/site/jacoco/`:
+Los tests no necesitan variables de entorno, pero sí Docker en ejecución: Testcontainers levanta un PostgreSQL
+real (una base propia por prueba) y lo elimina al terminar. El reporte queda en `product-service/target/site/jacoco/`:
 
 - `index.html`: cobertura por paquete y clase.
 - `cumplimiento-cobertura.html`: los dos mínimos frente a la cobertura real. El mismo resumen sale en la consola.
@@ -99,7 +92,7 @@ Resultado actual: 100 % de líneas, instrucciones y ramas en todo el servicio.
 |---|---|
 | Servicios (lógica de negocio) | JUnit 5 + Mockito + `StepVerifier`, 6 clases |
 | Controladores | `WebTestClient`: códigos HTTP, JSON, validaciones y errores |
-| Persistencia | Repositorio contra H2 real (orden, `UNIQUE`, `CHECK`, versión) |
+| Persistencia | Repositorio contra PostgreSQL real con Testcontainers (orden, `UNIQUE`, `CHECK`, versión) |
 | Integración | Aplicación completa con seguridad y base de datos |
 | Arquitectura | `CleanArchitectureTest`: dominio y aplicación no dependen de Spring |
 
@@ -205,7 +198,7 @@ infrastructure  controladores WebFlux, adaptador R2DBC, seguridad JWT, Swagger y
 - **SOLID:** casos de uso pequeños con una sola responsabilidad, dependencias hacia interfaces (puertos) y
   ensamblado en `BeanConfiguration`.
 
-Decisiones que cambiaría en producción: PostgreSQL en lugar de H2, Flyway para las migraciones, un proveedor
+Decisiones que cambiaría en producción: Flyway para las migraciones, un proveedor
 de identidad (Keycloak, Azure AD) en lugar del login propio, y rate limiting en un API Gateway.
 
 ## 8. Dónde está cada requisito

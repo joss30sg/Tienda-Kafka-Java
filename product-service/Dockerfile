@@ -2,9 +2,11 @@
 #
 # Imagen del microservicio product-service (Java 17 · Spring Boot 3.5 · WebFlux).
 #
-#   docker build -t product-service:1.0.0 .                         # compila + ejecuta los tests
-#   docker build --build-arg SKIP_TESTS=true -t product-service:1.0.0 .
-#   docker run --rm -p 8080:8080 -v product-secrets:/app/secrets product-service:1.0.0
+#   docker build -t product-service:1.0.0 .     # compila sin pruebas (corren en ./mvnw verify y en el CI,
+#                                               # porque necesitan Docker para levantar PostgreSQL)
+#   docker run --rm -p 8080:8080 -v product-secrets:/app/secrets \
+#       -e DB_HOST=<host de PostgreSQL> -e DB_PASSWORD=<contraseña> product-service:1.0.0
+#   (lo más simple es docker compose up, que levanta también PostgreSQL y Kafka)
 #
 # No requiere Java ni Maven en el equipo: todo se compila dentro de la etapa "build".
 
@@ -18,8 +20,9 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q -ntp dependency:go-offline
 
 COPY config ./config
 COPY src ./src
-# --build-arg SKIP_TESTS=true para omitir las pruebas al construir la imagen
-ARG SKIP_TESTS=false
+# Las pruebas usan Testcontainers (PostgreSQL en Docker) y no pueden correr dentro de docker build:
+# se ejecutan con ./mvnw verify y en el CI. --build-arg SKIP_TESTS=false las intenta igual.
+ARG SKIP_TESTS=true
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp package -DskipTests=${SKIP_TESTS}
 
 # Extrae el jar en capas (dependencias / loader / aplicación) para que las capas de Docker
@@ -36,9 +39,9 @@ LABEL org.opencontainers.image.title="product-service" \
 
 WORKDIR /app
 
-# Usuario sin privilegios con UID/GID fijos; carpetas de datos (H2) y secretos generados
+# Usuario sin privilegios con UID/GID fijos y carpeta de secretos generados
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app \
-    && mkdir -p /app/data /app/secrets && chown -R app:app /app
+    && mkdir -p /app/secrets && chown -R app:app /app
 
 COPY --from=build --chown=app:app /extracted/dependencies/ ./
 COPY --from=build --chown=app:app /extracted/spring-boot-loader/ ./
@@ -59,7 +62,7 @@ ENV JAVA_OPTS="-XX:MaxRAMPercentage=50.0 -XX:+UseSerialGC -Xss512k -XX:+ExitOnOu
     APP_DOCS_ENABLED=true \
     APP_SECRETS_DIR=/app/secrets
 
-VOLUME ["/app/data", "/app/secrets"]
+VOLUME ["/app/secrets"]
 EXPOSE 8080
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=5 \

@@ -59,11 +59,60 @@ jobs:
           path: ${{ matrix.service }}/target/site/jacoco/
           if-no-files-found: ignore
 
+  # Levanta el sistema completo como lo haría un usuario y prueba el flujo real:
+  # crear un producto (PostgreSQL + outbox) → llega por Kafka al catálogo → se cotiza
   docker:
-    name: Imágenes Docker
+    name: Docker Compose de punta a punta
     runs-on: ubuntu-latest
     needs: build
     steps:
       - uses: actions/checkout@v4
-      - name: Construir las imágenes (sin publicarlas)
-        run: SKIP_TESTS=true docker compose build
+
+      - name: Construir y levantar todo (Kafka, PostgreSQL y los dos servicios)
+        run: docker compose up -d --build
+
+      - name: Esperar a que los servicios estén listos
+        run: |
+          for intento in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' quote-service 2>/dev/null)" = healthy ] && exit 0
+            sleep 5
+          done
+          docker compose ps
+          exit 1
+
+      - name: Crear un producto y cotizarlo
+        run: |
+          set -eu
+          # Usuario y contraseña de administrador que product-service generó al arrancar
+          eval "$(docker compose exec -T product-service cat /app/secrets/app.env | grep -E '^APP_ADMIN_(USER|PASSWORD)=')"
+          TOKEN=$(curl -fs -X POST http://localhost:8080/api/v1/auth/token -H 'Content-Type: application/json' \
+            -d "{\"username\":\"$APP_ADMIN_USER\",\"password\":\"$APP_ADMIN_PASSWORD\"}" \
+            | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+
+          curl -fs -X POST http://localhost:8080/api/v1/products -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d '{"code":"CI-AUD-01","name":"Audífonos CI","brand":"Sonora","category":"ELECTRONICA","price":100.00,"stock":40}'
+          echo
+
+          # El producto llega por Kafka al catálogo de quote-service
+          for intento in $(seq 1 30); do
+            curl -fs http://localhost:8081/api/v1/catalog -H "Authorization: Bearer $TOKEN" | grep -q 'CI-AUD-01' && break
+            sleep 2
+          done
+
+          curl -fs -X POST http://localhost:8081/api/v1/quotes -H "Authorization: Bearer $TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d '{"productCode":"CI-AUD-01","quantity":12,"customerType":"FRECUENTE"}' | tee cotizacion.json
+          echo
+          # 100 × 0.95 (cliente frecuente) × 0.95 (12 unidades) = 90.25 por unidad, 1083.00 en total
+          grep -q '"unitPrice":90.25' cotizacion.json
+          grep -Eq '"total":1083(\.0+)?[,}]' cotizacion.json
+          echo "Flujo completo OK: PostgreSQL, outbox, Kafka y cotización"
+
+      - name: Logs de los servicios (si algo falló)
+        if: failure()
+        run: docker compose logs --tail 150
+
+      - name: Apagar y borrar los datos
+        if: always()
+        run: docker compose down -v

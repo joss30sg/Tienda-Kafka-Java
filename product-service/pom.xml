@@ -15,7 +15,7 @@
     <artifactId>product-service</artifactId>
     <version>1.0.0</version>
     <name>product-service</name>
-    <description>Microservicio reactivo de productos de una tienda (Spring WebFlux + R2DBC + H2) que publica eventos en Kafka con el patrón Transactional Outbox</description>
+    <description>Microservicio reactivo de productos de una tienda (Spring WebFlux + R2DBC + PostgreSQL) que publica eventos en Kafka con el patrón Transactional Outbox</description>
 
     <properties>
         <java.version>17</java.version>
@@ -44,14 +44,10 @@
             <groupId>io.r2dbc</groupId>
             <artifactId>r2dbc-pool</artifactId>
         </dependency>
+        <!-- Driver reactivo de PostgreSQL -->
         <dependency>
-            <groupId>io.r2dbc</groupId>
-            <artifactId>r2dbc-h2</artifactId>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
+            <groupId>org.postgresql</groupId>
+            <artifactId>r2dbc-postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
 
@@ -106,10 +102,21 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Kafka embebido para pruebas de integración (sin Docker) -->
+        <!-- Kafka embebido para pruebas de integración -->
         <dependency>
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- PostgreSQL real en Docker para las pruebas (Testcontainers); el driver JDBC solo crea las bases de prueba -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

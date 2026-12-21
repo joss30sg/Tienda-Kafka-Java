@@ -68,6 +68,8 @@ class QuoteServiceKafkaIntegrationTest {
         registry.add("app.messaging.retry.interval-ms", () -> "100");
         // La prueba ejecuta el relay a mano
         registry.add("app.messaging.relay.interval-ms", () -> "3600000");
+        // PostgreSQL real (Testcontainers), con una base propia para esta prueba
+        PostgresTestDatabase.named("integration").register(registry);
     }
 
     @Autowired

@@ -14,7 +14,7 @@ import org.springframework.r2dbc.connection.init.ResourceDatabasePopulator;
  * Configuración explícita de R2DBC.
  * <ul>
  *   <li>La URL, las credenciales y el pool ({@code spring.r2dbc.*}) se definen en application.yml;
- *       Spring Boot crea un {@code ConnectionPool} no bloqueante sobre el driver r2dbc-h2.</li>
+ *       Spring Boot crea un {@code ConnectionPool} no bloqueante sobre el driver r2dbc-postgresql.</li>
  *   <li>Los repositorios reactivos se limitan al paquete de persistencia.</li>
  *   <li>El esquema se inicializa de forma reactiva al arrancar.</li>
  * </ul>

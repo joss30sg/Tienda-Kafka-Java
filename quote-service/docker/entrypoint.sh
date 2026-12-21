@@ -19,4 +19,10 @@ if [ -z "${APP_JWT_SECRET:-}" ]; then
     fi
 fi
 
+# Contraseña de PostgreSQL desde un archivo (docker-compose la genera en el volumen de secretos)
+if [ -z "${DB_PASSWORD:-}" ] && [ -n "${DB_PASSWORD_FILE:-}" ] && [ -r "$DB_PASSWORD_FILE" ]; then
+    DB_PASSWORD=$(cat "$DB_PASSWORD_FILE")
+    export DB_PASSWORD
+fi
+
 exec java $JAVA_OPTS org.springframework.boot.loader.launch.JarLauncher "$@"
