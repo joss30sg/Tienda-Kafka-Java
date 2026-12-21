@@ -68,8 +68,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Construir y levantar todo (Kafka, PostgreSQL y los dos servicios)
-        run: docker compose up -d --build
+      # Las imágenes descargan dependencias de Maven Central: si falla un momento, se reintenta (3 veces)
+      - name: Construir las imágenes (con reintentos)
+        run: |
+          for intento in 1 2 3; do
+            docker compose build && exit 0
+            echo "No se pudieron construir las imágenes (intento $intento de 3). Reintentando en 20 segundos..."
+            sleep 20
+          done
+          exit 1
+
+      - name: Levantar todo (Kafka, PostgreSQL y los dos servicios)
+        run: docker compose up -d
 
       - name: Esperar a que los servicios estén listos
         run: |
