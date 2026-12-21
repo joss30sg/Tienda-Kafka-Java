@@ -51,6 +51,19 @@ class ApplyProductChangeServiceTest {
     }
 
     @Test
+    void aDeletionWithoutStockLeavesTheProductInactiveWithZeroStock() {
+        service.execute(change(ChangeType.CREATED, 0, "40.00")).block();
+        ProductChange deletion = new ProductChange("evt-del", ChangeType.DELETED, 7L, "ELE-07", null, null,
+                Category.ELECTRONICA, new BigDecimal("40.00"), null, 1);
+
+        StepVerifier.create(service.execute(deletion)).expectNext(true).verifyComplete();
+
+        assertThat(store.get(7L).active()).isFalse();
+        assertThat(store.get(7L).stock()).isZero();
+        assertThat(store.get(7L).version()).isEqualTo(1L);
+    }
+
+    @Test
     void appliesANewerVersion() {
         service.execute(change(ChangeType.CREATED, 0, "40.00")).block();
 

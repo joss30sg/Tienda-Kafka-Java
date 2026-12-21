@@ -97,6 +97,17 @@ class CreateQuoteServiceTest {
     }
 
     @Test
+    void aMissingProductCodeIsNotAvailable() {
+        when(catalog.findActiveByCode("")).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.execute(new QuoteCommand(null, 1, CustomerType.REGULAR, "analista")))
+                .expectError(ProductNotAvailableException.class)
+                .verify();
+
+        verify(quotes, never()).save(any());
+    }
+
+    @Test
     void rejectsQuantityAboveStockWithoutSaving() {
         when(catalog.findActiveByCode("ELE-03")).thenReturn(Mono.just(audifonos()));
 

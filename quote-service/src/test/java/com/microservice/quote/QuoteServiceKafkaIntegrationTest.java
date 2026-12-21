@@ -205,8 +205,13 @@ class QuoteServiceKafkaIntegrationTest {
 
     @Test
     void validatesRequestsAndRequiresARole() {
-        client.get().uri("/api/v1/catalog").exchange().expectStatus().isUnauthorized();
-        as("sin-rol").get().uri("/api/v1/catalog").exchange().expectStatus().isForbidden();
+        client.get().uri("/api/v1/catalog").exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody(ErrorResponse.class).value(error -> assertThat(error.status()).isEqualTo(401));
+        as("sin-rol").get().uri("/api/v1/catalog").exchange()
+                .expectStatus().isForbidden()
+                .expectBody(ErrorResponse.class).value(error -> assertThat(error.status()).isEqualTo(403));
         as("analista", "USER").get().uri("/api/v1/quotes/no-existe").exchange().expectStatus().isNotFound();
 
         as("analista", "USER").post().uri("/api/v1/quotes")
@@ -215,7 +220,7 @@ class QuoteServiceKafkaIntegrationTest {
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody(ErrorResponse.class)
-                .value(error -> assertThat(error.details()).hasSize(3));
+                .value(error -> assertThat(error.errors()).hasSize(3));
 
         as("analista", "USER").post().uri("/api/v1/quotes")
                 .contentType(MediaType.APPLICATION_JSON)
