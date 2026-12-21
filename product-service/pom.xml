@@ -21,8 +21,11 @@
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <jacoco.version>0.8.16</jacoco.version>
-        <!-- Cobertura mínima exigida en la capa de servicios (casos de uso): 70% -->
-        <jacoco.service.minimum>0.70</jacoco.service.minimum>
+        <!-- Cobertura mínima (líneas, instrucciones y ramas), igual en ambos servicios:
+             todo el servicio 80% y capa de casos de uso 90%. -->
+        <jacoco.minimum>0.80</jacoco.minimum>
+        <jacoco.service.minimum>0.90</jacoco.service.minimum>
+        <jacoco.service.package>com/microservice/product/application/usecase</jacoco.service.package>
     </properties>
 
     <dependencies>
@@ -119,7 +122,7 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
 
-            <!-- Página de cumplimiento de cobertura (se genera en `verify`, antes de la validación del 70%,
+            <!-- Página de cumplimiento de cobertura (se genera en `verify`, antes de validar los mínimos,
                  para que exista aunque la cobertura no alcance el mínimo):
                  target/site/jacoco/cumplimiento-cobertura.html + resumen en la consola. -->
             <plugin>
@@ -143,6 +146,8 @@
                                       out="${project.build.directory}/site/jacoco/cumplimiento-cobertura.html"
                                       style="${project.basedir}/config/jacoco/coverage-summary.xsl">
                                     <param name="minimum" expression="${jacoco.service.minimum}"/>
+                                    <param name="serviceMinimum" expression="${jacoco.minimum}"/>
+                                    <param name="package" expression="${jacoco.service.package}"/>
                                     <param name="generated" expression="${maven.build.timestamp} UTC"/>
                                 </xslt>
                                 <xslt if:set="jacoco.xml.present" force="true"
@@ -150,6 +155,8 @@
                                       out="${project.build.directory}/site/jacoco/cumplimiento-cobertura.txt"
                                       style="${project.basedir}/config/jacoco/coverage-console.xsl">
                                     <param name="minimum" expression="${jacoco.service.minimum}"/>
+                                    <param name="serviceMinimum" expression="${jacoco.minimum}"/>
+                                    <param name="package" expression="${jacoco.service.package}"/>
                                 </xslt>
                                 <loadfile if:set="jacoco.xml.present" property="coverage.summary"
                                           srcFile="${project.build.directory}/site/jacoco/cumplimiento-cobertura.txt"/>
@@ -200,8 +207,28 @@
                         <configuration>
                             <haltOnFailure>true</haltOnFailure>
                             <rules>
-                                <!-- Regla: capa de servicios (lógica de negocio) con mínimo 70% de cobertura
-                                     en líneas, instrucciones y ramas. Si no se cumple, el build falla. -->
+                                <!-- Regla 1: todo el servicio, mínimo jacoco.minimum (80%) -->
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>INSTRUCTION</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum}</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.minimum}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                                <!-- Regla 2: casos de uso (lógica de negocio), mínimo jacoco.service.minimum (90%) -->
                                 <rule>
                                     <element>PACKAGE</element>
                                     <includes>

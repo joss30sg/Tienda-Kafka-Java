@@ -41,6 +41,17 @@ class GlobalErrorWebExceptionHandlerTest {
     }
 
     @Test
+    void ifTheResponseWasAlreadySentTheErrorIsPropagated() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/x"));
+        exchange.getResponse().setComplete().block();
+        RuntimeException error = new RuntimeException("fallo después de responder");
+
+        StepVerifier.create(handler.handle(exchange, error))
+                .expectErrorMatches(propagated -> propagated == error)
+                .verify();
+    }
+
+    @Test
     void hidesInternalDetailsOnUnexpectedErrors() {
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/x"));
 

@@ -76,6 +76,17 @@ class ErrorResponseFactoryTest {
     }
 
     @Test
+    void aTypeMismatchWithoutParameterIsTreatedAsAMalformedBody() {
+        ErrorResponse body = factory.create(
+                new ServerWebInputException("Type mismatch.", null, new TypeMismatchException("abc", Long.class)),
+                "POST", "/x");
+
+        assertThat(body.status()).isEqualTo(400);
+        assertThat(body.detail()).isEqualTo(ErrorResponseFactory.MALFORMED_BODY);
+        assertThat(body.errors()).isEmpty();
+    }
+
+    @Test
     void describesTheExpectedFormatByType() {
         assertThat(ErrorResponseFactory.expectedFormat(Long.class)).isEqualTo("debe ser un número entero");
         assertThat(ErrorResponseFactory.expectedFormat(int.class)).isEqualTo("debe ser un número entero");

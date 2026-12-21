@@ -29,7 +29,8 @@ jobs:
           cache: maven
           cache-dependency-path: ${{ matrix.service }}/pom.xml
 
-      # Pruebas unitarias e integración con Kafka embebido; falla si la cobertura baja del 70% (JaCoCo)
+      # Pruebas unitarias e integración con Kafka embebido; falla si la cobertura (JaCoCo) baja del 80%
+      # en todo el servicio o del 90% en los casos de uso
       - name: Compilar, probar y verificar cobertura
         run: ./mvnw -B -ntp verify
 

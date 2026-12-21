@@ -1,5 +1,10 @@
 # Tienda · Microservicios con Kafka (Java 17)
 
+[![CI](https://github.com/joss30sg/Tienda-Kafka-Java/actions/workflows/ci.yml/badge.svg)](https://github.com/joss30sg/Tienda-Kafka-Java/actions/workflows/ci.yml)
+![Java 17](https://img.shields.io/badge/Java-17-orange)
+![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6DB33F)
+![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-3.9-231F20)
+
 Dos microservicios reactivos de una tienda que se comunican por eventos en **Apache Kafka**:
 
 | Servicio | Puerto | Qué hace |
@@ -15,6 +20,43 @@ product-service ─────────────────────�
                                                   │ mensajes inválidos
                                                   ▼
                                         store.products.v1.DLT
+```
+
+Cada servicio tiene su propio README con endpoints, eventos, errores y configuración:
+[product-service](product-service/README.md) · [quote-service](quote-service/README.md).
+
+## Flujo de una cotización
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin
+    actor Cliente
+    participant PS as product-service
+    participant PDB as BD productos<br/>(+ outbox)
+    participant K as Kafka
+    participant QS as quote-service
+    participant QDB as BD cotizaciones<br/>(catálogo + outbox)
+
+    Admin->>PS: POST /api/v1/products (JWT rol ADMIN)
+    PS->>PDB: producto + evento CREATED<br/>(misma transacción)
+    PS-->>Admin: 201 Created
+    loop Relay del outbox (cada segundo)
+        PS->>PDB: eventos pendientes
+        PS->>K: store.products.v1 (clave = id producto)
+        PS->>PDB: marcar como publicado
+    end
+    K->>QS: evento de producto
+    alt versión mayor que la guardada
+        QS->>QDB: actualizar catálogo local
+    else repetido o atrasado
+        QS->>QS: descartar (idempotencia)
+    end
+    Cliente->>QS: POST /api/v1/quotes (mismo JWT)
+    QS->>QDB: leer catálogo local
+    QS->>QDB: cotización + evento QUOTE_CREATED<br/>(misma transacción)
+    QS-->>Cliente: 201 Created (precio unitario y total)
+    QS->>K: store.quotes.v1 (relay del outbox)
 ```
 
 ## Decisiones de diseño
@@ -63,8 +105,18 @@ cd quote-service   && ./mvnw verify
 ```
 
 - **Unitarias**: casos de uso, regla de cotización e idempotencia del catálogo.
+- **Capa web**: controladores, validación, errores RFC 9457 y seguridad (401, 403 y roles), con JWT simulado.
+- **Persistencia y outbox** contra H2 real: repositorios, orden de publicación y reenvío cuando Kafka está caído.
 - **Integración con Kafka embebido** (sin Docker): API → outbox → Kafka en product-service; evento → catálogo → cotización → evento, versiones atrasadas, bajas, DLT y seguridad en quote-service.
-- `verify` falla si la cobertura de JaCoCo baja del **70%**. El CI de GitHub Actions ejecuta lo mismo en cada cambio.
+- **Arquitectura**: en ambos servicios, una prueba falla si el dominio o los casos de uso importan Spring o la infraestructura.
+- **Cobertura con JaCoCo**, misma política en ambos servicios: `verify` falla si todo el servicio baja del **80%** o los casos de uso del **90%**, en líneas, instrucciones y ramas. El CI de GitHub Actions ejecuta lo mismo en cada cambio.
+
+| Servicio | Tests | Cobertura (líneas · instrucciones · ramas) |
+|---|---|---|
+| product-service | 187 | 100% · 100% · 100% |
+| quote-service | 66 | 100% · 100% · 100% |
+
+Cada servicio genera `target/site/jacoco/cumplimiento-cobertura.html` con los mínimos frente a la cobertura real.
 
 ## Tecnologías
 

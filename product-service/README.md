@@ -77,17 +77,23 @@ Sin `APP_JWT_SECRET` y las contraseñas la aplicación no arranca, a propósito.
 
 ```bash
 cd product-service
-./mvnw test     # 171 tests + reporte JaCoCo
-./mvnw verify   # además exige 70 % de cobertura en la capa de servicios (si no, falla el build)
+./mvnw test     # 187 tests + reporte JaCoCo
+./mvnw verify   # además falla el build si la cobertura no alcanza los mínimos
 ```
+
+`verify` exige, en líneas, instrucciones y ramas, la misma política en ambos servicios:
+
+| Ámbito | Mínimo | Propiedad del `pom.xml` |
+|---|---|---|
+| Todo el servicio | 80 % | `jacoco.minimum` |
+| Casos de uso (`application.usecase`) | 90 % | `jacoco.service.minimum` |
 
 Los tests no necesitan variables de entorno. El reporte queda en `product-service/target/site/jacoco/`:
 
 - `index.html`: cobertura por paquete y clase.
-- `cumplimiento-cobertura.html`: el mínimo exigido (70 %) frente a la cobertura real de los servicios.
+- `cumplimiento-cobertura.html`: los dos mínimos frente a la cobertura real. El mismo resumen sale en la consola.
 
-Resultado actual: 100 % de líneas, instrucciones y ramas en `application.usecase`. El umbral está en la
-propiedad `jacoco.service.minimum` del `pom.xml`.
+Resultado actual: 100 % de líneas, instrucciones y ramas en todo el servicio.
 
 | Qué se prueba | Cómo |
 |---|---|
@@ -217,7 +223,7 @@ Rutas dentro de `product-service/src/main/java/com/microservice/product/` salvo 
 | `schema.sql` | `src/main/resources/schema.sql` |
 | Tests de servicios (Mockito) | `src/test/java/.../application/usecase/` |
 | Tests de controladores (WebTestClient) | `ProductControllerTest.java`, `AuthControllerTest.java`, `ProductCrudIntegrationTest.java` |
-| JaCoCo ≥ 70 % | `jacoco-maven-plugin` en `product-service/pom.xml` |
+| Cobertura JaCoCo (80 % servicio · 90 % casos de uso) | `jacoco-maven-plugin` en `product-service/pom.xml` |
 | Dockerfile | `product-service/Dockerfile`, `product-service/docker/entrypoint.sh` |
 | Docker Compose | `docker-compose.yml` (raíz) |
 | Arquitectura limpia | `src/test/java/.../architecture/CleanArchitectureTest.java` |
