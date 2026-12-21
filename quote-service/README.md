@@ -4,7 +4,7 @@ Microservicio reactivo que **cotiza compras** de productos de la tienda. No cons
 pedido: mantiene un **catálogo local** alimentado por los eventos de Kafka (consistencia eventual) y publica cada
 cotización creada como evento.
 
-Stack: Java 17 · Spring Boot 3.5 · WebFlux · R2DBC + H2 · Spring Kafka · Spring Security (OAuth2 Resource
+Stack: Java 17 · Spring Boot 3.5 · WebFlux · R2DBC + PostgreSQL 17 · Spring Kafka · Spring Security (OAuth2 Resource
 Server, JWT) · springdoc OpenAPI · JUnit 5 · Mockito · Reactor Test · Kafka embebido · JaCoCo.
 
 ## Contenido
@@ -32,10 +32,12 @@ docker compose logs product-service # usuario y contraseña para pedir el token
 
 ## 2. Ejecutar sin Docker
 
-Requiere Java 17 o superior y un Kafka en `localhost:9092` (por ejemplo, `docker compose up -d kafka`).
+Requiere Java 17 o superior, Kafka en `localhost:9092` y PostgreSQL en `localhost:5432`. Lo más simple es levantar
+ambos con Docker (`docker compose up -d kafka postgres`, desde la raíz) y usar la contraseña que se generó.
 Usa la **misma** `APP_JWT_SECRET` que product-service: este servicio no emite tokens, solo los valida.
 
 ```bash
+export DB_PASSWORD="$(docker compose exec postgres cat /secrets/db_password)"
 export APP_JWT_SECRET="<la misma clave que product-service>"
 cd quote-service
 ./mvnw spring-boot:run              # Windows: .\mvnw.cmd spring-boot:run
@@ -151,7 +153,7 @@ y así el offset solo se confirma después de aplicar el cambio.
 
 **Limitación conocida.** El relay está pensado para una sola instancia. Con varias réplicas, dos relays podrían
 publicar el mismo evento, aunque los consumidores lo tolerarían porque es idempotente por versión. En producción se
-resolvería con una base que soporte `SELECT … FOR UPDATE SKIP LOCKED` (por ejemplo, PostgreSQL) o con un único
+resolvería con `SELECT … FOR UPDATE SKIP LOCKED`, que PostgreSQL ya permite (es el siguiente paso), o con un único
 relay elegido como líder.
 
 ## 8. Tests y cobertura
@@ -168,7 +170,8 @@ cd quote-service
 | Todo el servicio | 80% | `jacoco.minimum` |
 | Casos de uso (`application.usecase`) | 90% | `jacoco.service.minimum` |
 
-Los tests no necesitan Docker ni variables de entorno. Cobertura actual: 100% de líneas, instrucciones y ramas.
+Los tests no necesitan variables de entorno, pero sí Docker en ejecución: Testcontainers levanta un PostgreSQL real
+(una base propia por prueba) y lo elimina al terminar. Cobertura actual: 100% de líneas, instrucciones y ramas.
 Reportes en `target/site/jacoco/`: `index.html` (detalle por clase) y `cumplimiento-cobertura.html` (los dos
 mínimos frente a la cobertura real; el mismo resumen sale en la consola).
 
@@ -177,7 +180,7 @@ mínimos frente a la cobertura real; el mismo resumen sale en la consola).
 | Regla de cotización e idempotencia del catálogo | JUnit 5 + Mockito + `StepVerifier` |
 | Controladores, validación, errores RFC 9457 y seguridad | `@WebFluxTest` con JWT simulado (`WebLayerTest`) |
 | Validación de eventos de Kafka | `ProductEventsListenerTest`: eventos incompletos y JSON roto van al DLT |
-| Repositorios y outbox | H2 real con el esquema del servicio; Kafka simulado para probar caídas y reenvíos |
+| Repositorios y outbox | PostgreSQL real (Testcontainers) con el esquema del servicio; Kafka simulado para probar caídas y reenvíos |
 | Flujo completo | Kafka embebido: evento → catálogo → cotización → evento publicado, DLT y seguridad |
 | Arquitectura | `CleanArchitectureTest`: dominio y aplicación sin dependencias de frameworks |
 
@@ -187,6 +190,9 @@ mínimos frente a la cobertura real; el mismo resumen sale en la consola).
 |---|---|---|
 | `APP_JWT_SECRET` | — (obligatoria) | Clave HS256 compartida con product-service |
 | `APP_JWT_ISSUER` | `product-service` | Emisor esperado en el token |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` | `localhost` / `5432` / `quotedb` | Conexión a PostgreSQL |
+| `DB_USERNAME` | `tienda` | Usuario de PostgreSQL |
+| `DB_PASSWORD` o `DB_PASSWORD_FILE` | — (obligatoria) | Contraseña de PostgreSQL, en texto o en un archivo |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | Brokers de Kafka |
 | `APP_CONSUMER_GROUP` | `quote-service` | Grupo de consumidores |
 | `APP_PRODUCTS_TOPIC` | `store.products.v1` | Tópico de eventos de productos |
@@ -195,5 +201,5 @@ mínimos frente a la cobertura real; el mismo resumen sale en la consola).
 | `APP_OUTBOX_RELAY_ENABLED` | `true` | Activa el relay del outbox |
 | `APP_DOCS_ENABLED` | `true` | Swagger UI y OpenAPI |
 
-En Docker, `quote-service` lee la clave JWT del volumen de secretos que genera product-service en su primer
-arranque (`docker/entrypoint.sh`), así que no hay que configurarla a mano.
+En Docker, `quote-service` lee del volumen de secretos la contraseña de PostgreSQL (la genera `secrets-init`) y la
+clave JWT (la genera product-service en su primer arranque), así que no hay que configurarlas a mano.

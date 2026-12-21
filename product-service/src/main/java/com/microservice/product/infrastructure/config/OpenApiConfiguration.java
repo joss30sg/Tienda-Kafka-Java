@@ -40,7 +40,7 @@ public class OpenApiConfiguration {
                         .title("Product Service · Productos de la tienda")
                         .version(version)
                         .description("""
-                                Microservicio reactivo (Spring WebFlux + R2DBC + H2) para gestionar el catálogo de \
+                                Microservicio reactivo (Spring WebFlux + R2DBC + PostgreSQL) para gestionar el catálogo de \
                                 productos de una tienda.
 
                                 **Cómo probar los endpoints protegidos (3 pasos):**

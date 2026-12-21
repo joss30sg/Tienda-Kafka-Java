@@ -10,8 +10,9 @@ spring:
   application:
     name: quote-service
   r2dbc:
-    url: r2dbc:h2:mem:///quotedb?options=DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
-    username: ${DB_USERNAME:sa}
+    # PostgreSQL. En Docker Compose el host es "postgres"; en local, levanta solo la base: docker compose up -d postgres
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:quotedb}
+    username: ${DB_USERNAME:tienda}
     password: ${DB_PASSWORD:}
   sql:
     init:
@@ -81,11 +82,9 @@ logging:
     com.microservice.quote: INFO
 
 ---
-# Perfil Docker: H2 en archivo. El catálogo y las cotizaciones sobreviven a reinicios, de modo que los offsets
-# confirmados en Kafka siguen siendo coherentes con lo que ya se aplicó.
+# Perfil Docker. La base es el contenedor de PostgreSQL de docker-compose (DB_HOST=postgres): el catálogo y las
+# cotizaciones sobreviven a reinicios, de modo que los offsets confirmados en Kafka siguen siendo coherentes.
 spring:
   config:
     activate:
       on-profile: docker
-  r2dbc:
-    url: r2dbc:h2:file:///./data/quotedb
