@@ -9,6 +9,9 @@ server:
 spring:
   application:
     name: quote-service
+  reactor:
+    # Propaga la traza dentro del código reactivo: así cada línea de log lleva su traceId
+    context-propagation: auto
   r2dbc:
     # PostgreSQL. En Docker Compose el host es "postgres"; en local, levanta solo la base: docker compose up -d postgres
     url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:quotedb}
@@ -29,6 +32,8 @@ spring:
     listener:
       # El offset se confirma después de procesar cada mensaje
       ack-mode: record
+      # Continúa la traza que viene en las cabeceras del mensaje (traceparent): en Jaeger se ve como un solo viaje
+      observation-enabled: true
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -70,12 +75,26 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       show-details: never
       probes:
         enabled: true
+
+  # Trazas: se registran todas (en producción se suele muestrear, p. ej. 0.1). Se envían a Jaeger por OTLP
+  # solo si se define MANAGEMENT_OTLP_TRACING_ENDPOINT (lo hace docker-compose); si no, no se exportan.
+  tracing:
+    sampling:
+      probability: 1.0
+  metrics:
+    tags:
+      # Etiqueta común para distinguir los servicios en Prometheus y Grafana
+      application: ${spring.application.name}
+    distribution:
+      # Histogramas de latencia de la API (percentiles p95/p99 en Grafana)
+      percentiles-histogram:
+        http.server.requests: true
 
 logging:
   level:

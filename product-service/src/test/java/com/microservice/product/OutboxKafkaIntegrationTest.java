@@ -18,6 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -46,6 +47,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
+// Activa el tracing (las pruebas lo apagan por defecto) para comprobar que la traza viaja por el outbox
+@AutoConfigureObservability
 @EmbeddedKafka(partitions = 1, topics = OutboxKafkaIntegrationTest.TOPIC)
 class OutboxKafkaIntegrationTest {
 
@@ -161,6 +164,17 @@ class OutboxKafkaIntegrationTest {
         assertThat(updated.get("name").asText()).isEqualTo("Parlante Kafka Plus");
         assertThat(updated.get("price").decimalValue()).isEqualByComparingTo("45.00");
         assertThat(updated.get("version").asLong()).isGreaterThan(mapper.readTree(records.get(0).value()).get("version").asLong());
+
+        // La traza de cada petición viaja con su evento: el mensaje lleva el mismo traceId que quedó en el outbox
+        Map<String, String> savedTraces = database.sql("SELECT event_id, traceparent FROM product_outbox")
+                .map(row -> Map.entry(row.get("event_id", String.class), row.get("traceparent", String.class)))
+                .all().collectMap(Map.Entry::getKey, Map.Entry::getValue).block();
+        assertThat(records).allSatisfy(record -> {
+            String saved = savedTraces.get(new String(record.headers().lastHeader("eventId").value(), StandardCharsets.UTF_8));
+            assertThat(saved).as("traceparent guardado con el evento").isNotNull();
+            String sent = new String(record.headers().lastHeader("traceparent").value(), StandardCharsets.UTF_8);
+            assertThat(sent.split("-")[1]).as("traceId del mensaje").isEqualTo(saved.split("-")[1]);
+        });
 
         // Todo quedó marcado: una segunda pasada no reenvía nada
         assertThat(relay.relayOnce().block()).isZero();

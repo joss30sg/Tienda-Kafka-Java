@@ -6,6 +6,9 @@
 #   quote-service   : http://localhost:8081  (Swagger; usa el mismo token)
 #   Kafka UI        : http://localhost:8090  (tópicos, mensajes y grupos de consumidores)
 #   PostgreSQL      : localhost:5432         (bases productdb y quotedb, usuario "tienda")
+#   Jaeger          : http://localhost:16686 (trazas: el viaje de cada petición entre los servicios)
+#   Grafana         : http://localhost:3000  (panel "Tienda": cotizaciones, eventos, latencia y errores)
+#   Prometheus      : http://localhost:9090  (métricas en bruto)
 #
 # Credenciales: docker compose logs product-service
 # Los secretos se generan la primera vez en el volumen "secrets" (nunca en el repositorio):
@@ -97,6 +100,46 @@ services:
       kafka:
         condition: service_healthy
 
+  # --- Observabilidad (ver la sección "Observabilidad" del README) ---
+
+  # Trazas: recibe por OTLP las trazas de los dos servicios y muestra el viaje de cada petición
+  jaeger:
+    image: jaegertracing/jaeger:2.5.0
+    container_name: jaeger
+    environment:
+      # Acepta trazas desde los otros contenedores (por defecto solo escucha en localhost)
+      JAEGER_LISTEN_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:16686:16686"
+
+  # Métricas: lee /actuator/prometheus de los dos servicios cada 5 segundos
+  prometheus:
+    image: prom/prometheus:v3.4.0
+    container_name: prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  # Paneles: el panel "Tienda" se carga solo al arrancar. Acceso de solo lectura, sin usuario ni contraseña
+  grafana:
+    image: grafana/grafana:12.0.0
+    container_name: grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tienda.json
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - jaeger
+
+
   product-service:
     build:
       context: ./product-service
@@ -114,6 +157,8 @@ services:
       DB_NAME: productdb
       DB_USERNAME: tienda
       DB_PASSWORD_FILE: /app/secrets/db_password
+      # Envía las trazas a Jaeger
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://jaeger:4318/v1/traces
     volumes:
       - secrets:/app/secrets
     depends_on:
@@ -138,6 +183,7 @@ services:
       DB_NAME: quotedb
       DB_USERNAME: tienda
       DB_PASSWORD_FILE: /app/shared-secrets/db_password
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://jaeger:4318/v1/traces
     volumes:
       # Solo lectura: toma la clave JWT que generó product-service y la contraseña de PostgreSQL
       - secrets:/app/shared-secrets:ro

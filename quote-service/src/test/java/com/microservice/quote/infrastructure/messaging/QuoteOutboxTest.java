@@ -6,6 +6,9 @@ import com.microservice.quote.PostgresTestDatabase;
 import com.microservice.quote.domain.event.QuoteCreatedEvent;
 import com.microservice.quote.domain.model.Category;
 import com.microservice.quote.domain.model.CustomerType;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +47,7 @@ class QuoteOutboxTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC);
 
     private final ObjectMapper mapper = Jackson2ObjectMapperBuilder.json().build();
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     @SuppressWarnings("unchecked")
     private final KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
 
@@ -54,10 +58,11 @@ class QuoteOutboxTest {
     @BeforeEach
     void setUp() {
         database = PostgresTestDatabase.freshWithSchema("outbox").client();
-        publisher = new QuoteOutboxPublisher(database, mapper);
+        OutboxTracing noTracing = new OutboxTracing(Tracer.NOOP, Propagator.NOOP);
+        publisher = new QuoteOutboxPublisher(database, mapper, noTracing);
         MessagingProperties properties = new MessagingProperties("test.products", "test.products.DLT", TOPIC, 1,
                 new MessagingProperties.Retry(100, 1), new MessagingProperties.Relay(true, 10));
-        relay = new QuoteOutboxRelay(database, kafka, properties, CLOCK);
+        relay = new QuoteOutboxRelay(database, kafka, properties, CLOCK, noTracing, meters);
     }
 
     private static QuoteCreatedEvent event(String quoteId) {
@@ -119,9 +124,11 @@ class QuoteOutboxTest {
 
         StepVerifier.create(relay.relayOnce()).expectNext(0L).verifyComplete();
         assertThat(pending()).isEqualTo(1);
+        assertThat(meters.get("tienda.outbox.failures").counter().count()).isEqualTo(1);
 
         StepVerifier.create(relay.relayOnce()).expectNext(1L).verifyComplete();
         assertThat(pending()).isZero();
+        assertThat(meters.get("tienda.outbox.published").counter().count()).isEqualTo(1);
     }
 
     @Test

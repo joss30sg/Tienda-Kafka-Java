@@ -146,6 +146,7 @@ infrastructure/  web (controladores, errores), messaging (Kafka, outbox), persis
 | Mensajes que no se pueden procesar | Los errores transitorios se reintentan con espera fija. El JSON roto o los datos faltantes van directo al **DLT**, sin bloquear la partición |
 | Guardar la cotización y publicar el evento no es atómico | **Transactional Outbox**: el evento se guarda en `quote_outbox` en la misma transacción. Un relay lo publica después, en orden, y lo marca como enviado |
 | Cotizar aunque product-service esté caído | **Consistencia eventual**: se usa el catálogo local |
+| Seguir una petición de un servicio a otro aunque el evento pase por el outbox | **Trazas con OpenTelemetry**: el `traceparent` se guarda con el evento y el relay continúa la traza al publicarlo (`OutboxTracing`). Se ven en Jaeger, junto con métricas en Grafana; ver [Observabilidad](../README.md#observabilidad-ver-qué-pasa-por-dentro) |
 
 **Sobre las llamadas bloqueantes.** El listener de Kafka y el relay del outbox usan `.block()` con un tiempo
 límite. Es intencional: corren en hilos propios de Spring Kafka y del planificador, no en el event loop de Netty,
@@ -160,7 +161,7 @@ relay elegido como líder.
 
 ```bash
 cd quote-service
-./mvnw verify   # 66 tests; falla el build si la cobertura no alcanza los mínimos
+./mvnw verify   # 72 tests; falla el build si la cobertura no alcanza los mínimos
 ```
 
 `verify` exige, en líneas, instrucciones y ramas, la misma política que product-service:

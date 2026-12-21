@@ -69,7 +69,7 @@ Sin `APP_JWT_SECRET` y las contraseñas la aplicación no arranca, a propósito.
 
 ```bash
 cd product-service
-./mvnw test     # 187 tests + reporte JaCoCo
+./mvnw test     # 193 tests + reporte JaCoCo
 ./mvnw verify   # además falla el build si la cobertura no alcanza los mínimos
 ```
 
@@ -195,6 +195,9 @@ infrastructure  controladores WebFlux, adaptador R2DBC, seguridad JWT, Swagger y
 - **Eventos en Kafka:** cada alta, cambio o baja guarda un evento en la tabla `product_outbox` dentro de la
   misma transacción; `OutboxRelay` lo publica después en `store.products.v1` (clave = id del producto). Si Kafka
   no está disponible, el servicio sigue funcionando y los eventos se envían cuando vuelve.
+- **Observabilidad:** trazas con OpenTelemetry (en Jaeger), métricas para Prometheus y Grafana, y logs con
+  `traceId`. El `traceparent` de cada petición se guarda con su evento en el outbox, así la traza sigue cuando
+  el relay lo publica en Kafka. Ver [Observabilidad](../README.md#observabilidad-ver-qué-pasa-por-dentro).
 - **SOLID:** casos de uso pequeños con una sola responsabilidad, dependencias hacia interfaces (puertos) y
   ensamblado en `BeanConfiguration`.
 

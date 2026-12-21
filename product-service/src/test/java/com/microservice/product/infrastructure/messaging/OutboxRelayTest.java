@@ -1,6 +1,9 @@
 package com.microservice.product.infrastructure.messaging;
 
 import com.microservice.product.PostgresTestDatabase;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +31,7 @@ class OutboxRelayTest {
 
     @SuppressWarnings("unchecked")
     private final KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private DatabaseClient database;
     private OutboxRelay relay;
 
@@ -35,7 +39,8 @@ class OutboxRelayTest {
     void setUp() {
         database = PostgresTestDatabase.freshWithSchema("relay").client();
         relay = new OutboxRelay(database, kafka,
-                new MessagingProperties("test.products", 1, new MessagingProperties.Relay(true, 10)), FIXED_CLOCK);
+                new MessagingProperties("test.products", 1, new MessagingProperties.Relay(true, 10)), FIXED_CLOCK,
+                new OutboxTracing(Tracer.NOOP, Propagator.NOOP), meters);
 
         database.sql("INSERT INTO product_outbox (event_id, aggregate_id, event_type, payload, created_at) "
                         + "VALUES ('evt-1', 1, 'CREATED', '{}', :createdAt)")
@@ -48,6 +53,10 @@ class OutboxRelayTest {
                 .map(row -> row.get("n", Long.class)).one().block();
     }
 
+    private double counter(String name) {
+        return meters.get(name).counter().count();
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void theEventStaysPendingUntilKafkaComesBack() {
@@ -57,8 +66,11 @@ class OutboxRelayTest {
 
         StepVerifier.create(relay.relayOnce()).expectNext(0L).verifyComplete();
         assertThat(pending()).isEqualTo(1);
+        assertThat(counter("tienda.outbox.failures")).isEqualTo(1);
+        assertThat(counter("tienda.outbox.published")).isZero();
 
         relay.publishPending();
         assertThat(pending()).isZero();
+        assertThat(counter("tienda.outbox.published")).isEqualTo(1);
     }
 }

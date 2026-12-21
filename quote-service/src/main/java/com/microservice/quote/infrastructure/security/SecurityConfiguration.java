@@ -45,6 +45,8 @@ public class SecurityConfiguration {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
+                        // Métricas para Prometheus (en producción irían en un puerto interno, no expuesto)
+                        .pathMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         .pathMatchers(HttpMethod.GET, DOCS_PATHS).permitAll()
                         .pathMatchers(HttpMethod.GET, "/").permitAll()
                         .pathMatchers(QuoteController.BASE_PATH, QuoteController.BASE_PATH + "/**",

@@ -101,6 +101,44 @@ en un volumen de Docker: ninguna está en el repositorio. `docker compose down -
    ```
 4. La cotización aparece en el tópico `store.quotes.v1`.
 
+## Observabilidad: ver qué pasa por dentro
+
+Con `docker compose up` también arrancan tres herramientas para responder las preguntas de siempre cuando algo
+falla o va lento:
+
+| Herramienta | Dirección | Pregunta que responde |
+|---|---|---|
+| **Jaeger** (trazas) | http://localhost:16686 | ¿Por dónde pasó esta petición y cuánto tardó cada paso? |
+| **Grafana** (paneles) | http://localhost:3000 | ¿Cuántas cotizaciones hay? ¿Qué tan rápido responde la API? ¿Hay errores? |
+| **Logs con `traceId`** | `docker compose logs` | ¿Qué líneas de log, en los dos servicios, son de esta petición? |
+
+**Prueba guiada (2 minutos):**
+
+1. Crea un producto y cotízalo (pasos 1 a 3 de la sección anterior).
+2. Abre **Jaeger**, elige el servicio `quote-service` y pulsa **Find Traces**. Abre la traza que tiene los dos
+   servicios: verás el viaje completo en una sola línea de tiempo.
+   ```
+   product-service   POST /api/v1/products                ← la petición HTTP (guarda el producto y el evento)
+   product-service     outbox publish store.products.v1   ← segundos después, el relay publica en Kafka
+   quote-service         store.products.v1 receive        ← quote-service recibe el evento y actualiza su catálogo
+   ```
+3. Abre **Grafana**: el panel "Tienda" ya está cargado, con las cotizaciones por tipo de cliente, los eventos
+   aplicados y descartados, las peticiones por segundo, el tiempo de respuesta y los errores.
+
+**El detalle difícil: la traza no se corta en el outbox.** El evento no se envía a Kafka durante la petición, sino
+segundos después y desde otro hilo, así que normalmente la traza se partiría en dos. Para evitarlo, el
+identificador de la traza (`traceparent`, estándar W3C) se guarda junto con el evento en la tabla del outbox. Cuando
+el relay lo publica, continúa esa misma traza y la pasa en las cabeceras del mensaje (ver `OutboxTracing`).
+
+**Métricas propias** (además de las de la API y la JVM que trae Spring Boot):
+
+| Métrica | Qué cuenta |
+|---|---|
+| `tienda_quotes_created_total` | Cotizaciones creadas, por tipo de cliente |
+| `tienda_catalog_changes_total` | Eventos de producto recibidos, aplicados o descartados (repetidos o atrasados) |
+| `tienda_outbox_published_total` | Eventos que el outbox ya envió a Kafka |
+| `tienda_outbox_failures_total` | Veces que el outbox no pudo publicar porque Kafka no respondió (se reintenta) |
+
 ## Pruebas
 
 ```bash
@@ -115,17 +153,18 @@ ejecución y una base propia para cada prueba, así no comparten datos) y lo eli
 - **Capa web**: controladores, validación, errores RFC 9457 y seguridad (401, 403 y roles), con JWT simulado.
 - **Persistencia y outbox** contra PostgreSQL real: repositorios, restricciones (`UNIQUE`, `CHECK`), versión optimista, upsert del catálogo, orden de publicación y reenvío cuando Kafka está caído.
 - **Integración con Kafka embebido y PostgreSQL**: API → outbox → Kafka en product-service; evento → catálogo → cotización → evento, versiones atrasadas, bajas, DLT y seguridad en quote-service.
-- **De punta a punta en el CI**: levanta todo con Docker Compose, crea un producto por la API y comprueba que llega por Kafka y se cotiza con el precio correcto.
+- **De punta a punta en el CI**: levanta todo con Docker Compose, crea un producto por la API y comprueba que llega por Kafka y se cotiza con el precio correcto. Después verifica la observabilidad: una traza en Jaeger que cruza los dos servicios pasando por el outbox, las métricas en Prometheus, el panel de Grafana y los logs con `traceId`.
+- **Trazas**: con un OpenTelemetry real en memoria, se comprueba que la traza continúa a través del outbox; en la integración, que el mensaje de Kafka lleva el mismo `traceId` que la petición HTTP.
 - **Arquitectura**: en ambos servicios, una prueba falla si el dominio o los casos de uso importan Spring o la infraestructura.
 - **Cobertura con JaCoCo**, misma política en ambos servicios: `verify` falla si todo el servicio baja del **80%** o los casos de uso del **90%**, en líneas, instrucciones y ramas. El CI de GitHub Actions ejecuta lo mismo en cada cambio.
 
 | Servicio | Tests | Cobertura (líneas · instrucciones · ramas) |
 |---|---|---|
-| product-service | 187 | 100% · 100% · 100% |
-| quote-service | 66 | 100% · 100% · 100% |
+| product-service | 193 | 100% · 100% · 100% |
+| quote-service | 72 | 100% · 100% · 100% |
 
 Cada servicio genera `target/site/jacoco/cumplimiento-cobertura.html` con los mínimos frente a la cobertura real.
 
 ## Tecnologías
 
-Java 17 · Spring Boot 3.5 · Spring WebFlux · R2DBC + PostgreSQL 17 · Testcontainers · Spring Kafka · Apache Kafka 3.9 (KRaft) · Spring Security (JWT / OAuth2 Resource Server) · springdoc OpenAPI · JUnit 5 · Mockito · Reactor Test · Kafka embebido · JaCoCo · Docker Compose · GitHub Actions
+Java 17 · Spring Boot 3.5 · Spring WebFlux · R2DBC + PostgreSQL 17 · Testcontainers · Spring Kafka · Micrometer + OpenTelemetry · Jaeger · Prometheus · Grafana · Apache Kafka 3.9 (KRaft) · Spring Security (JWT / OAuth2 Resource Server) · springdoc OpenAPI · JUnit 5 · Mockito · Reactor Test · Kafka embebido · JaCoCo · Docker Compose · GitHub Actions

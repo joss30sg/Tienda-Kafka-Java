@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microservice.quote.application.dto.ProductChange;
 import com.microservice.quote.application.port.in.ApplyProductChangeUseCase;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,20 +25,27 @@ public class ProductEventsListener {
 
     private static final Logger log = LoggerFactory.getLogger(ProductEventsListener.class);
 
+    static final String CHANGES_METRIC = "tienda.catalog.changes";
+
     private final ApplyProductChangeUseCase applyChange;
     private final ObjectMapper mapper;
+    private final MeterRegistry meters;
 
-    public ProductEventsListener(ApplyProductChangeUseCase applyChange, ObjectMapper mapper) {
+    public ProductEventsListener(ApplyProductChangeUseCase applyChange, ObjectMapper mapper, MeterRegistry meters) {
         this.applyChange = applyChange;
         this.mapper = mapper;
+        this.meters = meters;
     }
 
     @KafkaListener(topics = "${app.messaging.products-topic}", groupId = "${spring.kafka.consumer.group-id}")
     public void onProductEvent(ConsumerRecord<String, String> record) throws JsonProcessingException {
         ProductChange change = validate(mapper.readValue(record.value(), ProductChange.class));
-        Boolean applied = applyChange.execute(change).block(Duration.ofSeconds(10));
+        boolean applied = Boolean.TRUE.equals(applyChange.execute(change).block(Duration.ofSeconds(10)));
+        // Métrica para Grafana: cuántos cambios se aplican y cuántos se descartan por repetidos o atrasados
+        meters.counter(CHANGES_METRIC, "type", change.type().name(), "result", applied ? "applied" : "discarded")
+                .increment();
         log.info("[CATALOGO] {} producto={} versión={} -> {}", change.type(), change.code(), change.version(),
-                Boolean.TRUE.equals(applied) ? "aplicado" : "descartado (repetido o atrasado)");
+                applied ? "aplicado" : "descartado (repetido o atrasado)");
     }
 
     private static ProductChange validate(ProductChange change) {

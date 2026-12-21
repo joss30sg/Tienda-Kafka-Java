@@ -119,6 +119,43 @@ jobs:
           grep -Eq '"total":1083(\.0+)?[,}]' cotizacion.json
           echo "Flujo completo OK: PostgreSQL, outbox, Kafka y cotización"
 
+      # Comprueba que se puede ver por dentro lo que acaba de pasar
+      - name: Comprobar la observabilidad (trazas, métricas y paneles)
+        run: |
+          set -eu
+          # 1. Jaeger: una traza que cruza los dos servicios y pasa por el outbox (las trazas tardan unos segundos)
+          for intento in $(seq 1 30); do
+            curl -fs "http://localhost:16686/api/traces?service=quote-service&limit=50" > trazas.json || true
+            cruzan=$(jq '[.data[]? | select(([.processes[].serviceName] | unique | length) >= 2)
+                          | select(any(.spans[]; .operationName | startswith("outbox publish")))] | length' trazas.json 2>/dev/null || echo 0)
+            [ "${cruzan:-0}" -ge 1 ] && break
+            sleep 2
+          done
+          echo "Trazas que cruzan product-service → outbox → Kafka → quote-service: ${cruzan:-0}"
+          [ "${cruzan:-0}" -ge 1 ]
+
+          # 2. Métricas de negocio expuestas para Prometheus
+          curl -fs http://localhost:8081/actuator/prometheus | grep -E '^tienda_quotes_created_total\{.*customer_type="FRECUENTE"'
+          curl -fs http://localhost:8080/actuator/prometheus | grep -E '^tienda_outbox_published_total'
+
+          # 3. Prometheus lee los dos servicios
+          for intento in $(seq 1 20); do
+            arriba=$(curl -fs 'http://localhost:9090/api/v1/query?query=up%7Bjob%3D%22tienda%22%7D' \
+                     | jq '[.data.result[] | select(.value[1] == "1")] | length')
+            [ "$arriba" -eq 2 ] && break
+            sleep 3
+          done
+          echo "Servicios que lee Prometheus: $arriba de 2"
+          [ "$arriba" -eq 2 ]
+
+          # 4. Grafana arranca con el panel de la tienda cargado
+          curl -fs http://localhost:3000/api/health
+          curl -fs http://localhost:3000/api/dashboards/uid/tienda | jq -e '.dashboard.title'
+
+          # 5. Los logs llevan el traceId: el evento de producto recibido se puede buscar en Jaeger por su traza
+          docker compose logs quote-service | grep '\[CATALOGO\]' | grep -E '[0-9a-f]{32}' | tail -1
+          echo "Observabilidad OK: trazas en Jaeger, métricas en Prometheus, panel en Grafana y logs con traceId"
+
       - name: Logs de los servicios (si algo falló)
         if: failure()
         run: docker compose logs --tail 150

@@ -1,0 +1,10 @@
+# Carga los paneles guardados en /var/lib/grafana/dashboards (carpeta docker/grafana/dashboards del repositorio).
+apiVersion: 1
+
+providers:
+  - name: tienda
+    folder: Tienda
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,5 +1,7 @@
 package com.microservice.quote.infrastructure.messaging;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,13 +28,22 @@ public class QuoteOutboxRelay {
     private final KafkaTemplate<String, String> kafka;
     private final MessagingProperties properties;
     private final Clock clock;
+    private final OutboxTracing tracing;
+    /** Métricas para Grafana: eventos enviados a Kafka y pasadas que fallaron (Kafka caído). */
+    private final Counter published;
+    private final Counter failures;
 
     public QuoteOutboxRelay(DatabaseClient database, KafkaTemplate<String, String> kafka,
-                            MessagingProperties properties, Clock clock) {
+                            MessagingProperties properties, Clock clock, OutboxTracing tracing, MeterRegistry meters) {
         this.database = database;
         this.kafka = kafka;
         this.properties = properties;
         this.clock = clock;
+        this.tracing = tracing;
+        this.published = Counter.builder("tienda.outbox.published")
+                .description("Eventos del outbox publicados en Kafka").register(meters);
+        this.failures = Counter.builder("tienda.outbox.failures")
+                .description("Pasadas del relay que fallaron porque Kafka no respondió").register(meters);
     }
 
     @Scheduled(fixedDelayString = "${app.messaging.relay.interval-ms:1000}")
@@ -41,7 +52,7 @@ public class QuoteOutboxRelay {
     }
 
     public Mono<Long> relayOnce() {
-        return database.sql("SELECT id, event_id, aggregate_id, event_type, payload FROM quote_outbox "
+        return database.sql("SELECT id, event_id, aggregate_id, event_type, payload, traceparent FROM quote_outbox "
                         + "WHERE published_at IS NULL ORDER BY id LIMIT :limit")
                 .bind("limit", properties.relay().batchSize())
                 .map((row, metadata) -> new PendingEvent(
@@ -49,9 +60,11 @@ public class QuoteOutboxRelay {
                         row.get("event_id", String.class),
                         row.get("aggregate_id", String.class),
                         row.get("event_type", String.class),
-                        row.get("payload", String.class)))
+                        row.get("payload", String.class),
+                        row.get("traceparent", String.class)))
                 .all()
-                .concatMap(event -> send(event).then(markPublished(event.id())).thenReturn(event))
+                .concatMap(event -> send(event).then(markPublished(event.id())).doOnSuccess(done -> published.increment())
+                        .thenReturn(event))
                 .count()
                 .doOnNext(sent -> {
                     if (sent > 0) {
@@ -59,6 +72,7 @@ public class QuoteOutboxRelay {
                     }
                 })
                 .onErrorResume(error -> {
+                    failures.increment();
                     log.warn("[OUTBOX] Kafka no disponible, se reintentará: {}", error.getMessage());
                     return Mono.just(0L);
                 });
@@ -69,7 +83,8 @@ public class QuoteOutboxRelay {
                 new ProducerRecord<>(properties.quotesTopic(), event.aggregateId(), event.payload());
         message.headers().add("eventType", event.eventType().getBytes(StandardCharsets.UTF_8));
         message.headers().add("eventId", event.eventId().getBytes(StandardCharsets.UTF_8));
-        return Mono.fromFuture(() -> kafka.send(message)).then();
+        // La traza de la petición original continúa en el mensaje (ver OutboxTracing)
+        return tracing.publish(event.traceparent(), message, () -> Mono.fromFuture(() -> kafka.send(message))).then();
     }
 
     private Mono<Void> markPublished(Long id) {
@@ -81,6 +96,7 @@ public class QuoteOutboxRelay {
                 .then();
     }
 
-    private record PendingEvent(Long id, String eventId, String aggregateId, String eventType, String payload) {
+    private record PendingEvent(Long id, String eventId, String aggregateId, String eventType, String payload,
+                                String traceparent) {
     }
 }

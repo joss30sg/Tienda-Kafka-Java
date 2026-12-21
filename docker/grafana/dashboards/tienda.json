@@ -1,0 +1,111 @@
+{
+  "uid": "tienda",
+  "title": "Tienda · Microservicios con Kafka",
+  "description": "Qué está pasando en la tienda: negocio (cotizaciones, eventos), salud de la API y del outbox.",
+  "tags": ["tienda", "kafka"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "templating": { "list": [] },
+  "annotations": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "row", "title": "Negocio", "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Cotizaciones creadas",
+      "description": "Total de cotizaciones creadas desde que arrancó quote-service.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
+      "targets": [ { "refId": "A", "expr": "sum(tienda_quotes_created_total) or vector(0)" } ]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Eventos publicados por el outbox",
+      "description": "Eventos que el relay del outbox ya envió a Kafka, en los dos servicios.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 1 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area" },
+      "targets": [ { "refId": "A", "expr": "sum(tienda_outbox_published_total) or vector(0)" } ]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Eventos repetidos o atrasados descartados",
+      "description": "Cambios de producto que quote-service ignoró porque ya tenía una versión igual o más nueva (idempotencia).",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 1 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none" },
+      "targets": [ { "refId": "A", "expr": "sum(tienda_catalog_changes_total{result=\"discarded\"}) or vector(0)" } ]
+    },
+    {
+      "id": 5, "type": "stat", "title": "Fallos del outbox (Kafka caído)",
+      "description": "Pasadas del relay que no pudieron publicar porque Kafka no respondió. Los eventos no se pierden: se reintentan.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 1 },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background", "graphMode": "none" },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum(tienda_outbox_failures_total) or vector(0)" } ]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Cotizaciones por tipo de cliente",
+      "description": "Cotizaciones creadas en los últimos 5 minutos, por tipo de cliente.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "targets": [ { "refId": "A", "expr": "sum by (customer_type) (increase(tienda_quotes_created_total[5m]))",
+                     "legendFormat": "{{customer_type}}" } ]
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Cambios de catálogo: aplicados y descartados",
+      "description": "Eventos de producto recibidos por Kafka en los últimos 5 minutos, según se aplicaron o se descartaron.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "targets": [ { "refId": "A", "expr": "sum by (result) (increase(tienda_catalog_changes_total[5m]))",
+                     "legendFormat": "{{result}}" } ]
+    },
+    {
+      "id": 8, "type": "row", "title": "Salud de la API", "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 }
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "Peticiones por segundo",
+      "description": "Peticiones a la API de cada servicio (sin contar las de Prometheus ni los healthchecks).",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 15 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [ { "refId": "A",
+        "expr": "sum by (application, method, uri) (rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[1m]))",
+        "legendFormat": "{{application}} {{method}} {{uri}}" } ]
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "Tiempo de respuesta (p95)",
+      "description": "El 95% de las peticiones responde en este tiempo o menos.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 15 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [ { "refId": "A",
+        "expr": "histogram_quantile(0.95, sum by (le, application) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[1m])))",
+        "legendFormat": "{{application}}" } ]
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "Errores del servidor (5xx)",
+      "description": "Respuestas con error inesperado. Lo normal es cero.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 15 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [ { "refId": "A",
+        "expr": "sum by (application) (rate(http_server_requests_seconds_count{status=~\"5..\"}[1m])) or vector(0)",
+        "legendFormat": "{{application}}" } ]
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "Memoria usada (heap de la JVM)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 23 },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum by (application) (jvm_memory_used_bytes{area=\"heap\"})",
+                     "legendFormat": "{{application}}" } ]
+    }
+  ]
+}

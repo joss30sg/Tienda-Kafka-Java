@@ -10,9 +10,11 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -49,6 +51,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
+// Activa el tracing y las métricas (las pruebas los apagan por defecto) para comprobarlos
+@AutoConfigureObservability
 @EmbeddedKafka(partitions = 1, topics = {
         QuoteServiceKafkaIntegrationTest.PRODUCTS, QuoteServiceKafkaIntegrationTest.DLT, QuoteServiceKafkaIntegrationTest.QUOTES})
 class QuoteServiceKafkaIntegrationTest {
@@ -82,6 +86,8 @@ class QuoteServiceKafkaIntegrationTest {
     private QuoteOutboxRelay relay;
     @Autowired
     private ObjectMapper mapper;
+    @Autowired
+    private MeterRegistry meters;
 
     private static String randomSecret() {
         byte[] bytes = new byte[32];
@@ -172,8 +178,14 @@ class QuoteServiceKafkaIntegrationTest {
             JsonNode event = mapper.readTree(published.value());
             assertThat(event.get("productCode").asText()).isEqualTo("ELE-01");
             assertThat(event.get("total").decimalValue()).isEqualByComparingTo("1083.00");
+            // La cotización publicada lleva la traza de la petición POST /api/v1/quotes (ver OutboxTracing)
+            assertThat(published.headers().lastHeader("traceparent")).as("traceparent en el mensaje").isNotNull();
             assertThat(relay.relayOnce().block()).isZero();
         }
+
+        // Métrica de negocio para Grafana: cotizaciones creadas por tipo de cliente
+        assertThat(meters.get("tienda.quotes.created").tag("customer_type", "FRECUENTE").counter().count())
+                .isGreaterThanOrEqualTo(1);
     }
 
     @Test
@@ -192,6 +204,10 @@ class QuoteServiceKafkaIntegrationTest {
                 .bodyValue(Map.of("productCode", "ELE-02", "quantity", 1, "customerType", "REGULAR"))
                 .exchange()
                 .expectStatus().isNotFound();
+
+        // Métrica para Grafana: el evento atrasado (versión 1) se contó como descartado
+        assertThat(meters.get("tienda.catalog.changes").tag("result", "discarded").counter().count())
+                .isGreaterThanOrEqualTo(1);
     }
 
     @Test

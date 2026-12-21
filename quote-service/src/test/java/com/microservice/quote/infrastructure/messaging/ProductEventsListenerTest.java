@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microservice.quote.application.dto.ProductChange;
 import com.microservice.quote.application.port.in.ApplyProductChangeUseCase;
 import com.microservice.quote.domain.model.Category;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,11 +34,12 @@ class ProductEventsListenerTest {
 
     private final ApplyProductChangeUseCase applyChange = mock(ApplyProductChangeUseCase.class);
     private final ObjectMapper mapper = Jackson2ObjectMapperBuilder.json().build();
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private ProductEventsListener listener;
 
     @BeforeEach
     void setUp() {
-        listener = new ProductEventsListener(applyChange, mapper);
+        listener = new ProductEventsListener(applyChange, mapper, meters);
     }
 
     private void receive(String json) throws JsonProcessingException {
@@ -55,6 +57,7 @@ class ProductEventsListenerTest {
         assertThat(change.getValue().type()).isEqualTo(ProductChange.ChangeType.UPDATED);
         assertThat(change.getValue().category()).isEqualTo(Category.ELECTRONICA);
         assertThat(change.getValue().version()).isEqualTo(3);
+        assertThat(changes("UPDATED", "applied")).isEqualTo(1);
     }
 
     @Test
@@ -65,6 +68,13 @@ class ProductEventsListenerTest {
                 {"type":"DELETED","productId":7,"code":"ELE-07","version":4}""");
 
         verify(applyChange).execute(any());
+        // El caso de uso lo descartó (repetido o atrasado): la métrica lo cuenta como descartado
+        assertThat(changes("DELETED", "discarded")).isEqualTo(1);
+    }
+
+    /** Métrica de Grafana: cambios de catálogo por tipo y resultado. */
+    private double changes(String type, String result) {
+        return meters.get(ProductEventsListener.CHANGES_METRIC).tag("type", type).tag("result", result).counter().count();
     }
 
     @ParameterizedTest(name = "falta {0}")

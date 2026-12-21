@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS quote_outbox (
     payload      VARCHAR(4000) NOT NULL,
     created_at   TIMESTAMP     NOT NULL,
     published_at TIMESTAMP,
+    -- Traza de la petición que creó el evento (W3C traceparent), para seguirla en Jaeger
+    traceparent  VARCHAR(55),
     CONSTRAINT uk_quote_outbox_event UNIQUE (event_id)
 );
 CREATE INDEX IF NOT EXISTS ix_quote_outbox_pending ON quote_outbox (published_at, id);
+
+-- Bases creadas antes de agregar el seguimiento de trazas
+ALTER TABLE quote_outbox ADD COLUMN IF NOT EXISTS traceparent VARCHAR(55);

@@ -32,6 +32,7 @@ import java.util.Optional;
  * <pre>
  *  POST   /api/v1/auth/token                 público  (login)
  *  GET    /actuator/health                   público  (healthcheck de Docker)
+ *  GET    /actuator/prometheus               público  (métricas para Prometheus)
  *  GET    /                                  público  (redirige a Swagger UI)
  *  GET    /api/v1/products[/{id}]  ROLE_USER o ROLE_ADMIN
  *  POST/PUT/DELETE /api/v1/products/**  solo ROLE_ADMIN
@@ -66,6 +67,8 @@ public class SecurityConfiguration {
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(HttpMethod.POST, AuthController.TOKEN_PATH).permitAll()
                         .pathMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
+                        // Métricas para Prometheus (en producción irían en un puerto interno, no expuesto)
+                        .pathMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         // Documentación (solo existe si springdoc está activo; apagada en el perfil docker)
                         .pathMatchers(HttpMethod.GET, DOCS_PATHS).permitAll()
                         // Raíz: redirige a Swagger UI al abrir el servicio en el navegador

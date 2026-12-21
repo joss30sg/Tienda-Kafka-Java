@@ -11,6 +11,7 @@ import com.microservice.quote.application.usecase.ListCatalogService;
 import com.microservice.quote.domain.port.CatalogRepositoryPort;
 import com.microservice.quote.domain.port.QuoteEventPublisher;
 import com.microservice.quote.domain.port.QuoteRepositoryPort;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -25,6 +26,8 @@ import java.time.Clock;
 /** Registra los casos de uso (la capa de aplicación no depende de Spring) y la documentación OpenAPI. */
 @Configuration
 public class BeanConfiguration {
+
+    static final String QUOTES_METRIC = "tienda.quotes.created";
 
     @Bean
     public Clock clock() {
@@ -41,13 +44,18 @@ public class BeanConfiguration {
         return new ApplyProductChangeService(catalog);
     }
 
-    /** La cotización y su evento en el outbox se guardan en la misma transacción. */
+    /**
+     * La cotización y su evento en el outbox se guardan en la misma transacción. Además se cuenta cada cotización
+     * creada por tipo de cliente (métrica para Grafana), sin que el caso de uso dependa de Micrometer.
+     */
     @Bean
     public CreateQuoteUseCase createQuoteUseCase(CatalogRepositoryPort catalog, QuoteRepositoryPort quotes,
                                                  QuoteEventPublisher events, Clock clock,
-                                                 TransactionalOperator transaction) {
+                                                 TransactionalOperator transaction, MeterRegistry meters) {
         CreateQuoteService service = new CreateQuoteService(catalog, quotes, events, clock);
-        return command -> transaction.transactional(service.execute(command));
+        return command -> transaction.transactional(service.execute(command))
+                .doOnNext(quote -> meters.counter(QUOTES_METRIC, "customer_type", quote.customerType().name())
+                        .increment());
     }
 
     @Bean
