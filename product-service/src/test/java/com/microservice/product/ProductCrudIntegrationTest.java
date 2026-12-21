@@ -56,6 +56,8 @@ class ProductCrudIntegrationTest {
         // Esta prueba no levanta Kafka: el outbox guarda los eventos pero no se envían (ver OutboxKafkaIntegrationTest)
         registry.add("APP_OUTBOX_RELAY_ENABLED", () -> "false");
         registry.add("spring.kafka.admin.auto-create", () -> "false");
+        // Base propia: sus eventos pendientes no deben llegar al outbox de otras pruebas de la misma JVM
+        registry.add("spring.r2dbc.url", () -> TestDatabases.isolatedUrl("crud"));
     }
 
     @Autowired

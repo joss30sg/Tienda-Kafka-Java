@@ -61,6 +61,8 @@ class OutboxKafkaIntegrationTest {
         registry.add("app.messaging.products-topic", () -> TOPIC);
         // La prueba ejecuta el relay a mano: así controla cuándo se envía
         registry.add("app.messaging.relay.interval-ms", () -> "3600000");
+        // Base propia: el outbox solo contiene los eventos que genera esta prueba
+        registry.add("spring.r2dbc.url", () -> TestDatabases.isolatedUrl("outbox"));
     }
 
     @Autowired
@@ -106,11 +108,16 @@ class OutboxKafkaIntegrationTest {
         return client.mutate().defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + token.accessToken()).build();
     }
 
-    private List<ConsumerRecord<String, String>> receive(int expected) {
+    /** Espera los eventos de un producto (clave del mensaje), ignorando los de cualquier otro. */
+    private List<ConsumerRecord<String, String>> receive(int expected, String key) {
         List<ConsumerRecord<String, String>> received = new ArrayList<>();
         long deadline = System.currentTimeMillis() + 15_000;
         while (received.size() < expected && System.currentTimeMillis() < deadline) {
-            KafkaTestUtils.getRecords(consumer, Duration.ofMillis(500)).forEach(received::add);
+            KafkaTestUtils.getRecords(consumer, Duration.ofMillis(500)).forEach(record -> {
+                if (key.equals(record.key())) {
+                    received.add(record);
+                }
+            });
         }
         return received;
     }
@@ -142,7 +149,8 @@ class OutboxKafkaIntegrationTest {
         assertThat(pending).isEqualTo(3L);
 
         assertThat(relay.relayOnce().block()).isEqualTo(3L);
-        List<ConsumerRecord<String, String>> records = receive(3);
+        // Solo los eventos de este producto: el tópico podría tener mensajes de otras pruebas
+        List<ConsumerRecord<String, String>> records = receive(3, String.valueOf(created.id()));
 
         assertThat(records).hasSize(3);
         assertThat(records).allSatisfy(record -> assertThat(record.key()).isEqualTo(String.valueOf(created.id())));
