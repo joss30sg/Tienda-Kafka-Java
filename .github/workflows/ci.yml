@@ -119,6 +119,25 @@ jobs:
           grep -Eq '"total":1083(\.0+)?[,}]' cotizacion.json
           echo "Flujo completo OK: PostgreSQL, outbox, Kafka y cotización"
 
+      # Muestra en el registro los mensajes reales que viajaron por Kafka (catálogo en contracts/events)
+      - name: Mostrar los mensajes de Kafka
+        run: |
+          set -eu
+          leer() {
+            docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh \
+              --bootstrap-server localhost:9092 --topic "$1" --from-beginning --max-messages 1 --timeout-ms 20000 \
+              --property print.key=true --property print.headers=true --property key.separator=' | '
+          }
+          echo "=== store.products.v1 · product-service → quote-service"
+          leer store.products.v1
+          echo "=== store.quotes.v1 · quote-service → otros servicios"
+          leer store.quotes.v1
+          # Un mensaje dañado no detiene nada: quote-service lo aparta al Dead Letter Topic
+          echo 'CI-99|{esto no es json' | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh \
+            --bootstrap-server localhost:9092 --topic store.products.v1 --property parse.key=true --property key.separator='|'
+          echo "=== store.products.v1.DLT · mensajes que no se pudieron procesar"
+          leer store.products.v1.DLT
+
       # Comprueba que se puede ver por dentro lo que acaba de pasar
       - name: Comprobar la observabilidad (trazas, métricas y paneles)
         run: |

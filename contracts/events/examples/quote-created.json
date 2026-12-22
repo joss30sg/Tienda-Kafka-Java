@@ -1,0 +1,13 @@
+{
+  "eventId": "5b8e2d14-9c3a-4f6b-a1e7-0d4c8b2f6a93",
+  "quoteId": "e4a1c7b2-3d5f-4a8e-9b6c-2f1d7e3a5c80",
+  "productId": 1,
+  "productCode": "ELE-AUD-01",
+  "category": "ELECTRONICA",
+  "quantity": 12,
+  "customerType": "FRECUENTE",
+  "unitPrice": 90.25,
+  "total": 1083.00,
+  "requestedBy": "admin",
+  "occurredAt": "2026-12-14T10:05:00"
+}

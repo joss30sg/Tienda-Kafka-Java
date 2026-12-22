@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/joss30sg/Tienda-Kafka-Java/contracts/events/quote-created.v1.schema.json",
+  "title": "QuoteCreatedEvent v1",
+  "description": "Cotización creada. La publica quote-service en store.quotes.v1 para otros servicios (pedidos, notificaciones).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "quoteId", "productId", "productCode", "category", "quantity", "customerType", "unitPrice",
+               "total", "requestedBy", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid", "description": "Identificador único del evento" },
+    "quoteId": { "type": "string", "format": "uuid", "description": "Id de la cotización (también es la clave del mensaje)" },
+    "productId": { "type": "integer", "minimum": 1 },
+    "productCode": { "type": "string", "pattern": "^[A-Z0-9-]{3,30}$" },
+    "category": { "enum": ["ELECTRONICA", "ROPA", "DEPORTES", "HOGAR", "JUGUETES", "ALIMENTOS"] },
+    "quantity": { "type": "integer", "minimum": 1, "maximum": 1000 },
+    "customerType": { "enum": ["REGULAR", "FRECUENTE", "MAYORISTA"] },
+    "unitPrice": { "type": "number", "exclusiveMinimum": 0, "description": "Precio unitario con descuentos" },
+    "total": { "type": "number", "exclusiveMinimum": 0, "description": "unitPrice × quantity" },
+    "requestedBy": { "type": "string", "minLength": 1, "description": "Usuario del token que pidió la cotización" },
+    "occurredAt": {
+      "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+      "description": "Momento de la cotización, en UTC, sin zona horaria (ISO-8601)"
+    }
+  }
+}

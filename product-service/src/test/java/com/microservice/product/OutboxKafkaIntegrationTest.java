@@ -156,6 +156,12 @@ class OutboxKafkaIntegrationTest {
         List<ConsumerRecord<String, String>> records = receive(3, String.valueOf(created.id()));
 
         assertThat(records).hasSize(3);
+        // Contrato de eventos: cada mensaje real cumple contracts/events/product-event.v1.schema.json
+        records.forEach(record -> {
+            System.out.printf("[KAFKA] %s | clave=%s | eventType=%s | %s%n", record.topic(), record.key(),
+                    new String(record.headers().lastHeader("eventType").value(), StandardCharsets.UTF_8), record.value());
+            EventContract.assertMatches(EventContract.PRODUCT_EVENT, record.value());
+        });
         assertThat(records).allSatisfy(record -> assertThat(record.key()).isEqualTo(String.valueOf(created.id())));
         assertThat(records).extracting(r -> new String(r.headers().lastHeader("eventType").value(), StandardCharsets.UTF_8))
                 .containsExactly("CREATED", "UPDATED", "DELETED");

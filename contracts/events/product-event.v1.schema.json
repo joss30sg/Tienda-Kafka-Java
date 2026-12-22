@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/joss30sg/Tienda-Kafka-Java/contracts/events/product-event.v1.schema.json",
+  "title": "ProductEvent v1",
+  "description": "Cambio de un producto. Lo publica product-service en store.products.v1 y lo consume quote-service.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type", "productId", "code", "name", "brand", "category", "price", "stock", "version", "occurredAt"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid", "description": "Identificador único del evento" },
+    "type": { "enum": ["CREATED", "UPDATED", "DELETED"], "description": "Qué le pasó al producto" },
+    "productId": { "type": "integer", "minimum": 1, "description": "Id del producto (también es la clave del mensaje)" },
+    "code": { "type": "string", "pattern": "^[A-Z0-9-]{3,30}$", "description": "Código único, en mayúsculas" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "brand": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "category": { "enum": ["ELECTRONICA", "ROPA", "DEPORTES", "HOGAR", "JUGUETES", "ALIMENTOS"] },
+    "price": { "type": "number", "exclusiveMinimum": 0, "description": "Precio de lista" },
+    "stock": { "type": "integer", "minimum": 0 },
+    "version": {
+      "type": "integer", "minimum": 0,
+      "description": "Versión del producto. El consumidor solo aplica eventos con una versión mayor a la que ya tiene (idempotencia)"
+    },
+    "occurredAt": {
+      "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{1,9})?)?$",
+      "description": "Momento del cambio, en UTC, sin zona horaria (ISO-8601)"
+    }
+  }
+}

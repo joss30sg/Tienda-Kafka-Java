@@ -1,0 +1,13 @@
+{
+  "eventId": "3f1c2a6e-8d4b-4c3e-9a51-6b2f0e7d1c88",
+  "type": "CREATED",
+  "productId": 1,
+  "code": "ELE-AUD-01",
+  "name": "Audífonos inalámbricos",
+  "brand": "Sonora",
+  "category": "ELECTRONICA",
+  "price": 100.00,
+  "stock": 40,
+  "version": 0,
+  "occurredAt": "2026-12-14T10:00:00"
+}

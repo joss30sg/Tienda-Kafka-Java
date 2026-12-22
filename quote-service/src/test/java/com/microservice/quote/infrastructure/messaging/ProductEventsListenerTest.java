@@ -2,6 +2,7 @@ package com.microservice.quote.infrastructure.messaging;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.microservice.quote.EventContract;
 import com.microservice.quote.application.dto.ProductChange;
 import com.microservice.quote.application.port.in.ApplyProductChangeUseCase;
 import com.microservice.quote.domain.model.Category;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
@@ -58,6 +60,22 @@ class ProductEventsListenerTest {
         assertThat(change.getValue().category()).isEqualTo(Category.ELECTRONICA);
         assertThat(change.getValue().version()).isEqualTo(3);
         assertThat(changes("UPDATED", "applied")).isEqualTo(1);
+    }
+
+    /** Contrato visto por el consumidor: quote-service entiende los ejemplos del catálogo de eventos. */
+    @ParameterizedTest(name = "acepta el ejemplo del contrato {0}")
+    @CsvSource({"product-created.json, CREATED, 0", "product-updated.json, UPDATED, 1", "product-deleted.json, DELETED, 2"})
+    void acceptsTheContractExamples(String example, ProductChange.ChangeType type, long version) throws Exception {
+        when(applyChange.execute(any())).thenReturn(Mono.just(true));
+
+        receive(EventContract.example(example));
+
+        ArgumentCaptor<ProductChange> change = ArgumentCaptor.forClass(ProductChange.class);
+        verify(applyChange).execute(change.capture());
+        assertThat(change.getValue().type()).isEqualTo(type);
+        assertThat(change.getValue().productId()).isEqualTo(1L);
+        assertThat(change.getValue().code()).isEqualTo("ELE-AUD-01");
+        assertThat(change.getValue().version()).isEqualTo(version);
     }
 
     @Test

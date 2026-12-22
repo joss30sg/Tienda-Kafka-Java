@@ -76,6 +76,9 @@ El usuario de la cotización (`requestedBy`) sale del token, no del cuerpo de la
 
 ## 4. Eventos
 
+El detalle de cada mensaje (esquema JSON, cabeceras, ejemplos y reglas para cambiarlo sin romper a nadie) está en el
+[catálogo de eventos](../contracts/events/README.md). Resumen:
+
 | Tópico | Dirección | Clave | Contenido |
 |---|---|---|---|
 | `store.products.v1` | Consume | id del producto | `CREATED`, `UPDATED` o `DELETED` con los datos y la versión del producto |
@@ -161,7 +164,7 @@ relay elegido como líder.
 
 ```bash
 cd quote-service
-./mvnw verify   # 72 tests; falla el build si la cobertura no alcanza los mínimos
+./mvnw verify   # 81 tests; falla el build si la cobertura no alcanza los mínimos
 ```
 
 `verify` exige, en líneas, instrucciones y ramas, la misma política que product-service:

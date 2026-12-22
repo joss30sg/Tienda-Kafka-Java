@@ -1,0 +1,13 @@
+{
+  "eventId": "c2d94f37-6a1b-4e8c-8f02-5d7b3a1e9c64",
+  "type": "DELETED",
+  "productId": 1,
+  "code": "ELE-AUD-01",
+  "name": "Audífonos inalámbricos Pro",
+  "brand": "Sonora",
+  "category": "ELECTRONICA",
+  "price": 120.00,
+  "stock": 35,
+  "version": 2,
+  "occurredAt": "2026-12-14T12:00:00"
+}

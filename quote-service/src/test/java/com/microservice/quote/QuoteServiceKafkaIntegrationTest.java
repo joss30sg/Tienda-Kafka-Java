@@ -180,6 +180,10 @@ class QuoteServiceKafkaIntegrationTest {
             assertThat(event.get("total").decimalValue()).isEqualByComparingTo("1083.00");
             // La cotización publicada lleva la traza de la petición POST /api/v1/quotes (ver OutboxTracing)
             assertThat(published.headers().lastHeader("traceparent")).as("traceparent en el mensaje").isNotNull();
+            // Contrato de eventos: el mensaje real cumple contracts/events/quote-created.v1.schema.json
+            System.out.printf("[KAFKA] %s | clave=%s | eventType=%s | %s%n", published.topic(), published.key(),
+                    new String(published.headers().lastHeader("eventType").value(), StandardCharsets.UTF_8), published.value());
+            EventContract.assertMatches(EventContract.QUOTE_CREATED, published.value());
             assertThat(relay.relayOnce().block()).isZero();
         }
 
@@ -223,6 +227,8 @@ class QuoteServiceKafkaIntegrationTest {
             ConsumerRecord<String, String> dead = KafkaTestUtils.getSingleRecord(consumer, DLT, Duration.ofSeconds(15));
             assertThat(dead.value()).isEqualTo("{esto no es json");
             assertThat(dead.headers().lastHeader("kafka_dlt-exception-fqcn")).isNotNull();
+            System.out.printf("[KAFKA] %s | clave=%s | causa=%s | %s%n", dead.topic(), dead.key(),
+                    new String(dead.headers().lastHeader("kafka_dlt-exception-cause-fqcn").value(), StandardCharsets.UTF_8), dead.value());
         }
     }
 

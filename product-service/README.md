@@ -69,7 +69,7 @@ Sin `APP_JWT_SECRET` y las contraseñas la aplicación no arranca, a propósito.
 
 ```bash
 cd product-service
-./mvnw test     # 193 tests + reporte JaCoCo
+./mvnw test     # 199 tests + reporte JaCoCo
 ./mvnw verify   # además falla el build si la cobertura no alcanza los mínimos
 ```
 

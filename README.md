@@ -23,6 +23,7 @@ product-service ─────────────────────�
                                         store.products.v1.DLT
 ```
 
+Todos los mensajes que viajan por Kafka, con ejemplos, están en el [catálogo de eventos](contracts/events/README.md).
 Cada servicio tiene su propio README con endpoints, eventos, errores y configuración:
 [product-service](product-service/README.md) · [quote-service](quote-service/README.md).
 
@@ -71,6 +72,7 @@ sequenceDiagram
 | Cotizar sin depender de que product-service esté en línea | **Consistencia eventual**: quote-service usa su copia local del catálogo |
 | Seguridad entre servicios | product-service emite JWT (HS256); quote-service los valida con la misma clave y emisor (OAuth2 Resource Server) |
 | Cada servicio debe ser dueño de sus datos | **Una base por microservicio** en PostgreSQL (`productdb` y `quotedb`): ninguno lee las tablas del otro; solo se comunican por eventos |
+| Cambiar un evento sin romper al otro servicio | **Contrato de eventos**: cada mensaje de Kafka tiene un esquema JSON versionado en [`contracts/events`](contracts/events/README.md). Las pruebas validan los mensajes reales contra ese esquema, así que un cambio incompatible hace fallar el CI |
 
 Ambos servicios siguen **arquitectura hexagonal**: el dominio y los casos de uso no dependen de Spring ni de Kafka (se comunican por puertos).
 
@@ -154,14 +156,15 @@ ejecución y una base propia para cada prueba, así no comparten datos) y lo eli
 - **Persistencia y outbox** contra PostgreSQL real: repositorios, restricciones (`UNIQUE`, `CHECK`), versión optimista, upsert del catálogo, orden de publicación y reenvío cuando Kafka está caído.
 - **Integración con Kafka embebido y PostgreSQL**: API → outbox → Kafka en product-service; evento → catálogo → cotización → evento, versiones atrasadas, bajas, DLT y seguridad en quote-service.
 - **De punta a punta en el CI**: levanta todo con Docker Compose, crea un producto por la API y comprueba que llega por Kafka y se cotiza con el precio correcto. Después verifica la observabilidad: una traza en Jaeger que cruza los dos servicios pasando por el outbox, las métricas en Prometheus, el panel de Grafana y los logs con `traceId`.
+- **Contrato de eventos**: los mensajes reales que publica cada servicio se validan contra su esquema JSON, y el consumidor debe aceptar los ejemplos del catálogo. El CI imprime en su registro los mensajes leídos de Kafka.
 - **Trazas**: con un OpenTelemetry real en memoria, se comprueba que la traza continúa a través del outbox; en la integración, que el mensaje de Kafka lleva el mismo `traceId` que la petición HTTP.
 - **Arquitectura**: en ambos servicios, una prueba falla si el dominio o los casos de uso importan Spring o la infraestructura.
 - **Cobertura con JaCoCo**, misma política en ambos servicios: `verify` falla si todo el servicio baja del **80%** o los casos de uso del **90%**, en líneas, instrucciones y ramas. El CI de GitHub Actions ejecuta lo mismo en cada cambio.
 
 | Servicio | Tests | Cobertura (líneas · instrucciones · ramas) |
 |---|---|---|
-| product-service | 193 | 100% · 100% · 100% |
-| quote-service | 72 | 100% · 100% · 100% |
+| product-service | 199 | 100% · 100% · 100% |
+| quote-service | 81 | 100% · 100% · 100% |
 
 Cada servicio genera `target/site/jacoco/cumplimiento-cobertura.html` con los mínimos frente a la cobertura real.
 
