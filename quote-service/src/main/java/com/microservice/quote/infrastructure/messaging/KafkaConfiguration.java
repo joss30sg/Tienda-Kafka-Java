@@ -40,6 +40,9 @@ public class KafkaConfiguration {
     public CommonErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> template, MessagingProperties properties) {
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(template,
                 (record, error) -> new TopicPartition(properties.productsDltTopic(), -1));
+        // El mensaje del DLT lleva el tipo de error, su causa y el mensaje, pero no el stack trace de Java:
+        // expondría clases internas y haría pesado cada mensaje. La traza completa queda en el log del servicio.
+        recoverer.excludeHeader(DeadLetterPublishingRecoverer.HeaderNames.HeadersToAdd.EX_STACKTRACE);
         DefaultErrorHandler handler = new DefaultErrorHandler(recoverer,
                 new FixedBackOff(properties.retry().intervalMs(), properties.retry().maxAttempts()));
         handler.addNotRetryableExceptions(JsonProcessingException.class, InvalidProductEventException.class);

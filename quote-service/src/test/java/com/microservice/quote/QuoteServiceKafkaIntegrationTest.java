@@ -190,8 +190,10 @@ class QuoteServiceKafkaIntegrationTest {
         // Métrica de negocio para Grafana: cotizaciones creadas por tipo de cliente
         assertThat(meters.get("tienda.quotes").tag("customer_type", "FRECUENTE").counter().count())
                 .isGreaterThanOrEqualTo(1);
-        // Prometheus la lee sin token desde /actuator/prometheus
-        String metrics = client.get().uri("/actuator/prometheus").exchange()
+        // Prometheus la lee sin token desde /actuator/prometheus. La primera lectura puede tardar con la máquina
+        // ocupada (se generan todos los histogramas), así que esta petición tiene más margen que las demás.
+        String metrics = client.mutate().responseTimeout(Duration.ofSeconds(30)).build()
+                .get().uri("/actuator/prometheus").exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).returnResult().getResponseBody();
         assertThat(metrics).containsPattern("(?m)^tienda_quotes_total\\{.*customer_type=\"FRECUENTE\"");
@@ -227,6 +229,10 @@ class QuoteServiceKafkaIntegrationTest {
             ConsumerRecord<String, String> dead = KafkaTestUtils.getSingleRecord(consumer, DLT, Duration.ofSeconds(15));
             assertThat(dead.value()).isEqualTo("{esto no es json");
             assertThat(dead.headers().lastHeader("kafka_dlt-exception-fqcn")).isNotNull();
+            // Lleva la causa del error, pero no el stack trace de Java (no expone clases internas)
+            assertThat(new String(dead.headers().lastHeader("kafka_dlt-exception-cause-fqcn").value(), StandardCharsets.UTF_8))
+                    .isEqualTo("com.fasterxml.jackson.core.JsonParseException");
+            assertThat(dead.headers().lastHeader("kafka_dlt-exception-stacktrace")).isNull();
             System.out.printf("[KAFKA] %s | clave=%s | causa=%s | %s%n", dead.topic(), dead.key(),
                     new String(dead.headers().lastHeader("kafka_dlt-exception-cause-fqcn").value(), StandardCharsets.UTF_8), dead.value());
         }
