@@ -79,7 +79,9 @@ product-service, así que nunca se pierde aunque Kafka esté caído en ese momen
 
 Si a quote-service le llega un mensaje que no puede procesar (JSON roto o sin los datos obligatorios), **no lo
 reintenta ni detiene la partición**: lo envía tal cual a este tópico para revisarlo. Kafka agrega cabeceras con la
-causa, por ejemplo `kafka_dlt-exception-fqcn` (tipo de error) y `kafka_dlt-exception-message` (detalle). Los errores
+causa: `kafka_dlt-exception-cause-fqcn` (la causa real, p. ej. `JsonParseException`), `kafka_dlt-exception-message`
+(detalle) y `kafka_dlt-original-topic`. A propósito **no** lleva el stack trace de Java: expondría clases internas y
+haría pesado cada mensaje; la traza completa queda en el log del servicio. Los errores
 transitorios, como la base ocupada, sí se reintentan antes de llegar aquí.
 
 ## Reglas para cambiar un evento

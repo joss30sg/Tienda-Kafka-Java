@@ -191,6 +191,7 @@ class OutboxRelayTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void ifTheDatabaseIsDownThePassFailsQuietlyAndIsRetriedLater() {
         // Base inalcanzable: el relay no se cae, registra el fallo y lo intenta en la próxima pasada
         ConnectionFactory unreachable = io.r2dbc.spi.ConnectionFactories.get("r2dbc:postgresql://user:pass@127.0.0.1:1/nada");
