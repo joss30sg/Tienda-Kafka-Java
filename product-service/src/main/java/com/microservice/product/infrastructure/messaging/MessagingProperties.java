@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import java.time.Duration;
+
 /**
  * Configuración de mensajería (prefijo {@code app.messaging}).
  *
@@ -25,6 +27,6 @@ public record MessagingProperties(
      * @param enabled    activa el envío periódico (se apaga en pruebas que no levantan Kafka)
      * @param batchSize  eventos pendientes que se envían en cada pasada
      */
-    public record Relay(boolean enabled, @Min(1) int batchSize) {
+    public record Relay(boolean enabled, @Min(1) int batchSize, @NotNull Duration retention) {
     }
 }

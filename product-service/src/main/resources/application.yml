@@ -60,6 +60,8 @@ app:
     relay:
       enabled: ${APP_OUTBOX_RELAY_ENABLED:true}
       batch-size: 100
+      # Los eventos ya publicados se borran del outbox después de este tiempo (la tabla no crece sin fin)
+      retention: 7d
   r2dbc:
     schema-location: classpath:schema.sql
   security:

@@ -65,6 +65,7 @@ sequenceDiagram
 | Problema | Solución |
 |---|---|
 | Guardar en la base y publicar en Kafka no es atómico: si Kafka falla después de guardar, el evento se pierde | **Transactional Outbox**: el evento se inserta en una tabla dentro de la misma transacción R2DBC que el cambio. Un relay lo publica después, en orden, y lo marca como enviado |
+| Escalar a varias copias de un servicio sin publicar dos veces el mismo evento | Cada relay **reserva** su lote con `SELECT … FOR UPDATE SKIP LOCKED`: las demás copias saltan esas filas. Probado con dos réplicas reales sobre la misma base. Los eventos publicados se borran después de 7 días |
 | Kafka entrega "al menos una vez": puede haber mensajes repetidos o reenvíos tras una caída | **Consumidor idempotente por versión**: cada evento lleva la versión del producto y solo se aplica si es mayor que la guardada |
 | Un evento atrasado podría revivir un producto eliminado | La baja cuenta como una versión más y deja el producto **inactivo** (no se borra), así ningún evento anterior lo pisa |
 | Orden de los eventos de un mismo producto | La **clave del mensaje es el id del producto**: todos sus eventos van a la misma partición |
@@ -153,7 +154,7 @@ ejecución y una base propia para cada prueba, así no comparten datos) y lo eli
 
 - **Unitarias**: casos de uso, regla de cotización e idempotencia del catálogo.
 - **Capa web**: controladores, validación, errores RFC 9457 y seguridad (401, 403 y roles), con JWT simulado.
-- **Persistencia y outbox** contra PostgreSQL real: repositorios, restricciones (`UNIQUE`, `CHECK`), versión optimista, upsert del catálogo, orden de publicación y reenvío cuando Kafka está caído.
+- **Persistencia y outbox** contra PostgreSQL real: repositorios, restricciones (`UNIQUE`, `CHECK`), versión optimista, upsert del catálogo, orden de publicación, reenvío cuando Kafka está caído, limpieza de eventos antiguos y **dos réplicas del relay a la vez sin publicar duplicados**.
 - **Integración con Kafka embebido y PostgreSQL**: API → outbox → Kafka en product-service; evento → catálogo → cotización → evento, versiones atrasadas, bajas, DLT y seguridad en quote-service.
 - **De punta a punta en el CI**: levanta todo con Docker Compose, crea un producto por la API y comprueba que llega por Kafka y se cotiza con el precio correcto. Después verifica la observabilidad: una traza en Jaeger que cruza los dos servicios pasando por el outbox, las métricas en Prometheus, el panel de Grafana y los logs con `traceId`.
 - **Contrato de eventos**: los mensajes reales que publica cada servicio se validan contra su esquema JSON, y el consumidor debe aceptar los ejemplos del catálogo. El CI imprime en su registro los mensajes leídos de Kafka.
@@ -163,8 +164,8 @@ ejecución y una base propia para cada prueba, así no comparten datos) y lo eli
 
 | Servicio | Tests | Cobertura (líneas · instrucciones · ramas) |
 |---|---|---|
-| product-service | 199 | 100% · 100% · 100% |
-| quote-service | 81 | 100% · 100% · 100% |
+| product-service | 203 | 100% · 100% · 100% |
+| quote-service | 84 | 100% · 100% · 100% |
 
 Cada servicio genera `target/site/jacoco/cumplimiento-cobertura.html` con los mínimos frente a la cobertura real.
 
