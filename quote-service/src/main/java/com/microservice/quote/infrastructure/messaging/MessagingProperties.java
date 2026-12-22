@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
+import java.time.Duration;
+
 /**
  * Configuración de mensajería (prefijo {@code app.messaging}).
  *
@@ -28,6 +30,6 @@ public record MessagingProperties(
     public record Retry(@Min(0) long intervalMs, @Min(0) long maxAttempts) {
     }
 
-    public record Relay(boolean enabled, @Min(1) int batchSize) {
+    public record Relay(boolean enabled, @Min(1) int batchSize, @NotNull Duration retention) {
     }
 }

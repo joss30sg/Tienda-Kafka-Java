@@ -155,16 +155,18 @@ infrastructure/  web (controladores, errores), messaging (Kafka, outbox), persis
 límite. Es intencional: corren en hilos propios de Spring Kafka y del planificador, no en el event loop de Netty,
 y así el offset solo se confirma después de aplicar el cambio.
 
-**Limitación conocida.** El relay está pensado para una sola instancia. Con varias réplicas, dos relays podrían
-publicar el mismo evento, aunque los consumidores lo tolerarían porque es idempotente por versión. En producción se
-resolvería con `SELECT … FOR UPDATE SKIP LOCKED`, que PostgreSQL ya permite (es el siguiente paso), o con un único
-relay elegido como líder.
+**Varias copias del servicio.** El relay funciona con varias réplicas a la vez. Cada pasada "reserva" su lote con
+`SELECT … FOR UPDATE SKIP LOCKED` dentro de una transacción: las demás réplicas saltan esas filas y toman otras, así
+ningún evento se publica dos veces. Con varias réplicas, dos eventos de un mismo producto podrían salir en otro
+orden, pero no importa: el consumidor solo aplica versiones más nuevas. Los eventos ya publicados se borran del
+outbox después de 7 días (`app.messaging.relay.retention`). `OutboxRelayTest` y `QuoteOutboxTest` lo comprueban con
+dos réplicas reales sobre la misma base PostgreSQL.
 
 ## 8. Tests y cobertura
 
 ```bash
 cd quote-service
-./mvnw verify   # 81 tests; falla el build si la cobertura no alcanza los mínimos
+./mvnw verify   # 84 tests; falla el build si la cobertura no alcanza los mínimos
 ```
 
 `verify` exige, en líneas, instrucciones y ramas, la misma política que product-service:
